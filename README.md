@@ -1,5 +1,5 @@
 ---
-title: Shiny for Python template
+title: Group10
 emoji: 🌍
 colorFrom: yellow
 colorTo: indigo
