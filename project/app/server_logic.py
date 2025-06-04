@@ -50,6 +50,7 @@ from shiny import ui, reactive, render
 from tenant_delegator import delegate_tenant_tool as tenant_delegate_tool
 from manager_delegator import delegate_manager_tool as manager_delegate_tool
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 load_dotenv()
 
