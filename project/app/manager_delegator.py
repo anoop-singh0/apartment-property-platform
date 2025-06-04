@@ -2,10 +2,6 @@ import json
 import re
 from tools.listing_generator_tool import (
     generate_listing,
-    load_draft,
-    publish_listing,
-    request_changes,
-    apply_feedback
 )
 from tools.scheduler_tool import interactive_handle_and_schedule
 from tools.maintenance_tool import (
@@ -87,17 +83,17 @@ def delegate_manager_tool(user_input: str, params=None, query_gemini_func=None, 
     elif tool == "generate_listing":
         return generate_listing(params, query_gemini_func=query_gemini_func, www_dir="static")
 
-    elif tool == "load_draft":
-        return load_draft(params["property_id"])
+    # elif tool == "load_draft":
+    #     return load_draft(params["property_id"])
 
-    elif tool == "publish_listing":
-        return publish_listing(params["property_id"])
+    # elif tool == "publish_listing":
+    #     return publish_listing(params["property_id"])
 
-    elif tool == "request_changes":
-        return request_changes(params["property_id"], params.get("feedback", ""))
+    # elif tool == "request_changes":
+    #     return request_changes(params["property_id"], params.get("feedback", ""))
 
-    elif tool == "apply_feedback":
-        return apply_feedback(params["property_id"], params["revised_markdown"])
+    # elif tool == "apply_feedback":
+    #     return apply_feedback(params["property_id"], params["revised_markdown"])
 
     elif tool == "maintenance_conversation":
         result = handle_maintenance_conversation(user_input, params, query_gemini_func)

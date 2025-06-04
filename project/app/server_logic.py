@@ -1,32 +1,54 @@
+# import os
+# import shutil
+# import pandas as pd
+# from shiny import ui, reactive, render
+# #from delegator import delegate_tool
+# from dotenv import load_dotenv
+# import google.generativeai as genai
+# from google.oauth2 import service_account
+# from googleapiclient.discovery import build
+# from shiny import reactive, render, ui
+
+
+
+
+
+
+# # ...[all existing imports]...
+# from shiny import ui, reactive, render
+# from dotenv import load_dotenv
+# import google.generativeai as genai
+# from google.oauth2 import service_account
+# from googleapiclient.discovery import build
+
+
+# from tenant_delegator import delegate_tenant_tool as tenant_delegate_tool
+# from manager_delegator import delegate_manager_tool as manager_delegate_tool
+
+# import os
+# os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
+# import matplotlib.pyplot as plt
+# from shiny import input, output, session, render, ui
+
+
 import os
 import shutil
+
+# === Third-Party Libraries ===
 import pandas as pd
-from shiny import ui, reactive, render
-from delegator import delegate_tool
+import matplotlib.pyplot as plt
 from dotenv import load_dotenv
 import google.generativeai as genai
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
-load_dotenv()
+# === Shiny for Python ===
+from shiny import ui, reactive, render 
 
 
-
-# ...[all existing imports]...
-from shiny import ui, reactive, render
-from delegator import delegate_tool
-from dotenv import load_dotenv
-import google.generativeai as genai
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-
-
+# === Local Project Modules ===
 from tenant_delegator import delegate_tenant_tool as tenant_delegate_tool
 from manager_delegator import delegate_manager_tool as manager_delegate_tool
-
-import os
-os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
-import matplotlib.pyplot as plt
 
 
 load_dotenv()
@@ -46,7 +68,7 @@ def build_server(input, output, session, current_page):
     CALENDAR_ID = "c_51cc06d1a8c3ff0b655f296b3aecfb428326478c265e91075ddadd5bdf1c0079@group.calendar.google.com"
     credentials = service_account.Credentials.from_service_account_file(SERVICE_ACCOUNT_FILE, scopes=SCOPES)
     calendar_service = build("calendar", "v3", credentials=credentials)
-
+    from shiny import ui, reactive, render  
     # === Navigation ===
     @reactive.effect
     @reactive.event(input.go_back)
@@ -404,6 +426,41 @@ Please try again or contact support if the issue persists."""
     def listing_text():
         return listing_md_val.get()
 
+    # @reactive.effect
+    # @reactive.event(input.generate_listing)
+    # def do_generate_listing():
+    #     selected_id = input.property_select()
+    #     match = df_apartments[df_apartments["id"] == selected_id]
+    #     if match.empty:
+    #         listing_md_val.set("[❌ Selected property not found in database]")
+    #         return
+
+    #     photos = input.photo_upload() or []
+    #     static_dir = "app/static"
+    #     os.makedirs(static_dir, exist_ok=True)
+    #     saved_photos = []
+    #     for f in photos:
+    #         fname = os.path.basename(f["datapath"])
+    #         dest_path = os.path.join(static_dir, fname)
+    #         shutil.copyfile(f["datapath"], dest_path)
+    #         saved_photos.append({"datapath": dest_path})
+
+    #     try:
+    #         result = manager_delegate_tool(
+    #             user_input="generate_listing",
+    #             params={"property_id": selected_id, "photos": saved_photos},
+    #             query_gemini_func=query_gemini
+    #         )
+
+    #         # ✅ Replace this line:
+    #         # listing_md_val.set(result)
+
+    #         # ✅ With this:
+    #         listing_md_val.set(f"{result['message']}\n\n{result['listing_markdown']}")
+
+    #     except Exception as e:
+    #         listing_md_val.set(f"❌ Error: {str(e)}")
+
     @reactive.effect
     @reactive.event(input.generate_listing)
     def do_generate_listing():
@@ -414,31 +471,18 @@ Please try again or contact support if the issue persists."""
             return
 
         photos = input.photo_upload() or []
-        static_dir = "app/static"
-        os.makedirs(static_dir, exist_ok=True)
-        saved_photos = []
-        for f in photos:
-            fname = os.path.basename(f["datapath"])
-            dest_path = os.path.join(static_dir, fname)
-            shutil.copyfile(f["datapath"], dest_path)
-            saved_photos.append({"datapath": dest_path})
 
         try:
             result = manager_delegate_tool(
                 user_input="generate_listing",
-                params={"property_id": selected_id, "photos": saved_photos},
+                params={"property_id": selected_id, "photos": photos},  # Pass raw input
                 query_gemini_func=query_gemini
             )
 
-            # ✅ Replace this line:
-            # listing_md_val.set(result)
-
-            # ✅ With this:
             listing_md_val.set(f"{result['message']}\n\n{result['listing_markdown']}")
 
         except Exception as e:
             listing_md_val.set(f"❌ Error: {str(e)}")
-
 
 # === Manager: Charts ===
     df_monthly = pd.read_csv(os.path.join(BASE_DIR, "..", "app/database/monthly_tracker.csv"))
@@ -661,6 +705,45 @@ Please try again or contact support if the issue persists."""
         session.update_input("filter_month", None)
 
     # === Image Describer 🖼️ ===
+    # image_description_val = reactive.Value("")
+
+    # @output
+    # @render.ui
+    # def image_description_md():
+    #     return ui.markdown(image_description_val.get()) if image_description_val.get() else ""
+
+    # @reactive.effect
+    # @reactive.event(input.describe_image)
+    # def do_describe_uploaded_image():
+    #     print("🟢 Image upload triggered")
+    #     uploaded = input.upload_image()
+    #     if not uploaded:
+    #         image_description_val.set("❌ Please upload an image.")
+    #         return
+
+    #     # ✅ These lines MUST be indented inside the function
+    #     static_dir = "app/static"
+    #     os.makedirs(static_dir, exist_ok=True)
+    #     uploaded_filename = os.path.basename(uploaded[0]["datapath"])
+    #     uploaded_path = os.path.join(static_dir, uploaded_filename)
+    #     shutil.copyfile(uploaded[0]["datapath"], uploaded_path)
+
+    #     try:
+    #         # Call Gemini tool
+    #         result = manager_delegate_tool(
+    #             user_input="describe_image",
+    #             params={"image_path": uploaded_path},
+    #             query_gemini_func=query_gemini
+    #         )
+    #         if result.get("status") == "success":
+    #             image_description_val.set(result["markdown"])
+    #         else:
+    #             image_description_val.set(f"❌ Error: {result.get('error')}")
+    #     except Exception as e:
+    #         image_description_val.set(f"❌ Error: {str(e)}")
+    from shiny import reactive, render, ui
+
+    # === Image Describer 🖼️ ===
     image_description_val = reactive.Value("")
 
     @output
@@ -677,18 +760,12 @@ Please try again or contact support if the issue persists."""
             image_description_val.set("❌ Please upload an image.")
             return
 
-        # ✅ These lines MUST be indented inside the function
-        static_dir = "app/static"
-        os.makedirs(static_dir, exist_ok=True)
-        uploaded_filename = os.path.basename(uploaded[0]["datapath"])
-        uploaded_path = os.path.join(static_dir, uploaded_filename)
-        shutil.copyfile(uploaded[0]["datapath"], uploaded_path)
+        image_path = uploaded[0]["datapath"]  # use directly without copying
 
         try:
-            # Call Gemini tool
             result = manager_delegate_tool(
                 user_input="describe_image",
-                params={"image_path": uploaded_path},
+                params={"image_path": image_path},
                 query_gemini_func=query_gemini
             )
             if result.get("status") == "success":
@@ -697,7 +774,7 @@ Please try again or contact support if the issue persists."""
                 image_description_val.set(f"❌ Error: {result.get('error')}")
         except Exception as e:
             image_description_val.set(f"❌ Error: {str(e)}")
-            
+
 
 # === Contract Generator ===
 
