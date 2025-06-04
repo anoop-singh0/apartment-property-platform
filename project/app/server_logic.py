@@ -617,6 +617,12 @@ Please try again or contact support if the issue persists."""
         )
 
 
+    import os
+    os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
+    os.environ["XDG_CACHE_HOME"] = "/tmp/fontconfig"
+    import matplotlib.pyplot as plt
+
+
     @output
     @render.plot
     def revenue_plot():
