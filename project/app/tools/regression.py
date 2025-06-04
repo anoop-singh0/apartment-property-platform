@@ -169,7 +169,8 @@ def optimize_pricing():
 
     # Clean and prepare web scraped data
     web_scraped_data['price'] = web_scraped_data['price'].str.replace('$', '').str.replace(',', '')
-    web_scraped_data['price'] = web_scraped_data['price'].str.extract('(\d+)').astype(float)
+    #web_scraped_data['price'] = web_scraped_data['price'].str.extract('(\d+)').astype(float)
+    web_scraped_data['price'] = web_scraped_data['price'].str.extract(r'(\d+)').astype(float)
 
     # Handle range values
     for col in ['beds', 'baths', 'sqft']:

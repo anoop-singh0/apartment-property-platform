@@ -24,6 +24,10 @@ from googleapiclient.discovery import build
 from tenant_delegator import delegate_tenant_tool as tenant_delegate_tool
 from manager_delegator import delegate_manager_tool as manager_delegate_tool
 
+import os
+os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
+import matplotlib.pyplot as plt
+
 
 load_dotenv()
 
