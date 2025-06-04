@@ -52,6 +52,9 @@ from manager_delegator import delegate_manager_tool as manager_delegate_tool
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
+os.environ["XDG_CACHE_HOME"] = "/tmp/fontconfig"
+
 load_dotenv()
 
 def query_gemini(messages, model="models/gemini-2.0-flash", temperature=0.4, max_tokens=1000):
@@ -617,11 +620,6 @@ Please try again or contact support if the issue persists."""
             width=1/4
         )
 
-
-    import os
-    os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
-    os.environ["XDG_CACHE_HOME"] = "/tmp/fontconfig"
-    import matplotlib.pyplot as plt
 
 
     @output
