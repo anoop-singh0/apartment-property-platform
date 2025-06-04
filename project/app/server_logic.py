@@ -36,7 +36,6 @@ import shutil
 
 # === Third-Party Libraries ===
 import pandas as pd
-import matplotlib.pyplot as plt
 from dotenv import load_dotenv
 import google.generativeai as genai
 from google.oauth2 import service_account
@@ -54,6 +53,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
 os.environ["XDG_CACHE_HOME"] = "/tmp/fontconfig"
+import matplotlib.pyplot as plt
 
 load_dotenv()
 
