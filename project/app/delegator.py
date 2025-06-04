@@ -11,6 +11,7 @@ from tools.scheduler_tool import interactive_handle_and_schedule
 
 from tools.maintenance_tool import (
     draft_maintenance_email,
+    handle_maintenance_conversation,
     load_email_draft,
     apply_email_feedback,
     send_email
@@ -54,7 +55,7 @@ def delegate_tool(user_input: str, params=None, query_gemini_func=None, calendar
             "- publish_listing: To publish a listing.\n"
             "- request_changes: To submit feedback and request edits.\n"
             "- apply_feedback: To apply edits to a draft listing.\n"
-            "- draft_maintenance_email: To draft an email to a maintenance staff member.\n"
+            "- maintenance_conversation: For ANY maintenance requests, repairs, maintenance issues, or problems with units/apartments. Use this for collecting maintenance information and creating work orders.\n"
             "- load_email_draft: To load and view a maintenance email draft.\n"
             "- apply_email_feedback: To apply manager edits to a maintenance draft.\n"
             "- send_email: To send a finalized maintenance email.\n"
@@ -62,19 +63,26 @@ def delegate_tool(user_input: str, params=None, query_gemini_func=None, calendar
             "- describe_image: To describe an image based on a provided URL.\n"
             "- generate_contract: To create a personalized rental agreement in PDF format.\n"
             
-            "DO NOT switch tools in the middle of a conversation unless the user changes topics. Always respond in pure JSON like: {\"tool\": \"schedule_tour\"}\n" 
-            "Respond ONLY with raw JSON like: {\"tool\": \"schedule_tour\"}"
+            "IMPORTANT: For ANY mention of maintenance, repairs, fixes, broken items, or unit problems, ALWAYS use 'maintenance_conversation'.\n"
+            "DO NOT switch tools in the middle of a conversation unless the user changes topics. Always respond in pure JSON like: {\"tool\": \"maintenance_conversation\"}\n" 
+            "Respond ONLY with raw JSON like: {\"tool\": \"maintenance_conversation\"}"
         )
     }
 
     messages = [system_prompt, {"role": "user", "content": user_input}]
     response_text = query_gemini_func(messages)
+    
+    # Add debug logging
+    print(f"🔍 DEBUG - User input: {user_input}")
+    print(f"🔍 DEBUG - Gemini response: {response_text}")
 
     tool_call = extract_json(response_text)
     if not tool_call or "tool" not in tool_call:
+        print(f"🔍 DEBUG - Failed to extract tool from: {response_text}")
         return {"error": "Failed to detect tool from Gemini response", "raw": response_text}
 
     tool = tool_call["tool"]
+    print(f"🔍 DEBUG - Selected tool: {tool}")
 
     # === Dispatch logic ===
     if tool == "schedule_tour":
@@ -97,8 +105,23 @@ def delegate_tool(user_input: str, params=None, query_gemini_func=None, calendar
     elif tool == "apply_feedback":
         return apply_feedback(params["property_id"], params["revised_markdown"])
     
-    elif tool == "draft_maintenance_email":
-        return draft_maintenance_email(params, query_gemini_func)
+    elif tool == "maintenance_conversation":
+        print(f"🔧 DEBUG - Calling maintenance_conversation with params: {params}")
+        # Handle maintenance conversation flow
+        result = handle_maintenance_conversation(user_input, params, query_gemini_func)
+        print(f"🔧 DEBUG - Maintenance conversation result: {result}")
+        
+        # If we have all info, proceed to draft the email
+        if result.get("status") == "ready_to_draft":
+            print("🔧 DEBUG - Ready to draft email")
+            draft_result = draft_maintenance_email(result["params"], query_gemini_func)
+            return {
+                "status": draft_result.get("status", "awaiting_approval"),
+                "message": draft_result.get("message", "Email draft created!"),
+                "params": result["params"]
+            }
+        else:
+            return result
 
     elif tool == "load_email_draft":
         return load_email_draft(params["draft_path"])

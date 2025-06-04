@@ -220,19 +220,56 @@ def manager_dashboard():
                 fillable_mobile=True
             )
         ),
-        # 🟢 Applicant Review Tab
+        # NEW AI Applicant Tools Tab (Button-based, no chat!)
         ui.nav_panel(
-            "Applicant Review",
+            "Applicant Evaluation",
             ui.layout_columns(
                 ui.card(
-                    ui.h4("📋 Applicant Scoring"),
-                    ui.chat_ui(id="applicant_chat", messages=["Welcome! Paste an application and I’ll score it."]),
-                    fillable_mobile=True
+                    ui.h4("📋 Applicant Evaluation"),
+                    ui.p("Use these buttons to evaluate your rental applicants with AI:"),
+                    ui.div(
+                        ui.input_action_button(
+                            "eval_all_applicants", 
+                            "📊 Evaluate All Applicants", 
+                            class_="btn-success w-100 mb-2"
+                        ),
+                        ui.input_action_button(
+                            "show_top_5", 
+                            "🏆 Show Top 5 Applicants", 
+                            class_="btn-info w-100 mb-2"
+                        ),
+                        ui.input_action_button(
+                            "full_ranking", 
+                            "📈 Full Ranking Report", 
+                            class_="btn-warning w-100 mb-2"
+                        ),
+                        class_="d-grid gap-2"
+                    ),
+                    ui.hr(),
+                    ui.h5("📝 Custom Query"),
+                    ui.input_text_area(
+                        "custom_applicant_query", 
+                        "Ask about applicants:",
+                        placeholder="e.g., 'Who has the best credit score?' or 'Show me applicants with stable employment'",
+                        rows=3
+                    ),
+                    ui.input_action_button(
+                        "submit_custom_query", 
+                        "🚀 Submit Query", 
+                        class_="btn-primary w-100 mt-2"
+                    )
                 ),
                 ui.card(
-                    ui.h4("📊 Applicant Ranking"),
-                    ui.chat_ui(id="ranking_chat", messages=["Paste your list of applicants to rank them."]),
-                    fillable_mobile=True
+                    ui.h4("📊 Results"),
+                    ui.div(
+                        ui.output_ui("applicant_results_display"),
+                        class_="border rounded p-3 bg-light",
+                        style="min-height: 400px; max-height: 600px; overflow-y: auto;"
+                    ),
+                    ui.div(
+                        ui.output_ui("applicant_loading_indicator"),
+                        class_="text-center mt-2"
+                    )
                 )
             )
         ),
@@ -259,58 +296,24 @@ def manager_dashboard():
                 ),
             )
         ),
+            ui.nav_panel(
+                "Pricing Optimizer",
+                ui.layout_columns(
+                    ui.card(
+                        ui.card_header("💹 Optimized Rent Suggestions"),
+                         ui.output_table("optimization_table"),
+                         ui.input_action_button("optimize_prices", "🔄 Run Price Optimization", class_="btn-primary mt-3"),
+                            full_screen=True,
+                        class_="mt-3"
+                    ),
+                    ui.card(
+                    ui.card_header("🔧 Price Optimization Summary"),
+                    ui.output_ui("price_summary_table"),
+                    full_screen=True,
+                    class_="mt-3"
+                    )
 
+                )
+            ),
         title="Manager Dashboard"
     )
-
-
-# def manager_dashboard():
-#     return ui.page_navbar(
-#         ui.nav_panel(
-#             "Overview",
-#             ui.layout_columns(
-#                 ui.value_box("Vacant Apartments", str(len(df_vacant)), showcase="🏠"),
-#                 ui.value_box("Total Revenue", f"${total_revenue:,.2f}", showcase="💰"),
-#                 ui.value_box("Total Costs", f"${total_costs:,.2f}", showcase="💸"),
-#                 ui.value_box("Opportunity Cost", f"${total_opportunity_cost:,.2f}", showcase="⏳"),
-#                 ui.card(ui.output_plot("revenue_plot"), class_="mt-3"),
-#                 ui.card(ui.output_plot("costs_plot"), class_="mt-3"),
-#                 ui.card(ui.output_plot("income_plot"), class_="mt-3"),
-#                 ui.card(ui.output_plot("vacancy_plot"), class_="mt-3")
-#             )
-#         ),
-#         ui.div(  # ✅ SECOND argument is the main panel
-#             ui.card(
-#                 ui.input_action_button("go_back", "← Back to Home", class_="btn btn-link"),
-#                 class_="p-3"
-#             ),
-#         ),
-#         ui.nav_panel(
-#             "Listing Generator",
-#             ui.layout_sidebar(
-#                 ui.sidebar(
-#                     ui.input_select("property_select", "Choose a unit", choices=PROPERTY_CHOICES),
-#                     ui.input_file("photo_upload", "Upload Apartment Photo(s)", multiple=True),
-#                     ui.input_action_button("generate_listing", "📝 Generate Listing", class_="btn-primary mb-3"),
-#                     ui.input_text_area("revised_listing", "✏️ Edit Listing", rows=15),
-#                     ui.input_text_area("feedback_text", "💬 Feedback (optional)", rows=3),
-#                     ui.input_action_button("apply_feedback", "💾 Apply Feedback", class_="btn-info mt-2"),
-#                     ui.input_action_button("request_changes", "❌ Request Changes", class_="btn-warning mt-2"),
-#                     ui.input_action_button("publish_listing", "✅ Publish", class_="btn-success mt-2"),
-#                     class_="sidebar-panel"
-#                 ),
-#                 ui.div(
-#                     ui.output_ui("listing_markdown"),
-#                     class_="main-panel"
-#                 )
-#             )
-#         ),
-#         ui.nav_panel(
-#             "Maintenance",
-#                 ui.page_fillable(
-#                     ui.chat_ui(id="maintenance_chat", messages=["Welcome to Maintenance Chat!"]),
-#                     fillable_mobile=True                   # ✅ now it's after all positional args
-#                 )
-#         ),
-#         title="📊 Manager Dashboard"
-#     )

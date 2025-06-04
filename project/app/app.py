@@ -4,6 +4,7 @@ from views.landing import landing_page
 from views.tenant_chat import tenant_chat
 from views.manager_dashboard import manager_dashboard
 import os
+import pandas as pd
 
 current_page = reactive.Value("landing")
 
@@ -22,7 +23,7 @@ def server(input, output, session):
             return manager_dashboard()
         elif current_page.get() == "tenant":
             return tenant_chat()
-        return ui.h3("�� Page not found")
+        return ui.h3("📋 Page not found")
 
 static_path = os.path.join(os.path.dirname(__file__), "static")
 app = App(app_ui(), server, static_assets=static_path)
