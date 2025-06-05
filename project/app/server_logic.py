@@ -495,6 +495,22 @@ Please try again or contact support if the issue persists."""
     df_monthly["month_name"] = df_monthly["month"].dt.strftime("%B")
 
     @reactive.Calc
+    def view_by():
+        val = input.view_by()
+        return val if val in {"Monthly", "Quarterly", "Yearly"} else "Monthly"
+
+
+    def get_group_col(df):
+        mode = view_by()
+        if mode == "Yearly":
+            return df["month"].dt.year
+        elif mode == "Quarterly":
+            return df["month"].dt.to_period("Q")
+        else:  # Monthly
+            return df["month"].dt.to_period("M")
+
+
+    @reactive.Calc
     def selected_year():
         return input.overview_year()
 
@@ -505,138 +521,145 @@ Please try again or contact support if the issue persists."""
     @reactive.Calc
     def filtered_df():
         df = df_monthly.copy()
-
-        year = input.filter_year()
-        month = input.filter_month()
-
-        if year and year != "Overall":
-            df = df[df["year"] == int(year)]
-        if month and month != "Overall":
-            df = df[df["month_name"] == month]
-
+        print("✅ df_monthly shape:", df.shape)
+        print("✅ filtered_df shape:", df.shape)
+        print("✅ filtered_df head:\n", df.head())
         return df
-    
+
 
     @reactive.Calc
     def df_comparison():
-        mode = input.compare_mode()
-        current_year_str = input.filter_year()
-        current_month = input.filter_month()
+        df = df_monthly.copy()
+        current_mode = view_by()
 
-        # Fallback to latest available if no filter provided
-        latest_entry = df_monthly.sort_values("month").iloc[-1]
-        fallback_year = int(latest_entry["year"])
-        fallback_month = latest_entry["month_name"]
+        if df.empty:
+            return pd.DataFrame()
 
-        # Use provided filter or fallback
-        current_year = int(current_year_str) if current_year_str and current_year_str != "Overall" else fallback_year
-        current_month = current_month if current_month and current_month != "Overall" else fallback_month
+        current_latest = df["month"].max()
 
-        print(f"🟨 Effective current year: {current_year}")
-        print(f"🟨 Effective current month: {current_month}")
+        if current_mode == "Yearly":
+            previous = current_latest - pd.DateOffset(years=1)
+            return df[df["month"].dt.year == previous.year]
 
-        if mode == "Previous Year":
-            compare_year = current_year - 1
-            df = df_monthly[df_monthly["year"] == compare_year]
+        elif current_mode == "Quarterly":
+            previous = current_latest - pd.DateOffset(months=3)
+            return df[df["month"].dt.to_period("Q") == previous.to_period("Q")]
 
-            if current_month:
-                df = df[df["month_name"] == current_month]
-
-            print(f"📊 Previous Year ({compare_year}) rows:", len(df))
-            return df
-
-        elif mode == "Previous Month":
-            from calendar import month_name
-            months = list(month_name)[1:]  # January to December
-
-            try:
-                idx = months.index(current_month)
-            except ValueError:
-                print("⚠️ Invalid month name:", current_month)
-                return pd.DataFrame()
-
-            if idx > 0:
-                prev_month = months[idx - 1]
-                df = df_monthly[
-                    (df_monthly["year"] == current_year) &
-                    (df_monthly["month_name"] == prev_month)
-                ]
-                print(f"📊 Previous Month ({prev_month}) rows:", len(df))
-                return df
-
-        print("⚠️ No valid comparison logic executed.")
-        return pd.DataFrame()
-
-
+        else:  # Monthly
+            previous = current_latest - pd.DateOffset(months=1)
+            return df[df["month"].dt.to_period("M") == previous.to_period("M")]
+        
     @output
     @render.ui
     def kpi_boxes():
+        print("✅ view_by =", view_by())
+        print("✅ filtered_df length =", len(filtered_df()))
+        print("✅ df_comparison length =", len(df_comparison()))
+
         df = filtered_df()
         compare_df = df_comparison()
 
         def pct_change(current, prev):
-            if prev in (None, 0) or pd.isna(prev):
+            try:
+                if prev is None or pd.isna(prev) or prev == 0:
+                    return None
+                return round(((current - prev) / prev) * 100, 2)
+            except Exception as e:
+                print(f"⚠️ Error in pct_change: {e}")
                 return None
-            return round(((current - prev) / prev) * 100, 2)
+
 
         def styled_delta(label, value, delta, currency=True):
             emoji = "📈" if delta is not None and delta > 0 else "📉"
             color = "green" if delta is not None and delta > 0 else "red"
             caption = f"{emoji} {delta:+.2f}%" if delta is not None else ""
-            formatted_value = f"${int(value):,}" if currency else f"{int(value):,}"
-            
+            formatted = f"${int(value):,}" if currency else f"{int(value):,}"
             return ui.div(
-                ui.value_box(label, formatted_value, theme="dark"),
-                ui.div(
-                    f"{emoji} {delta:+.1f}%" if delta is not None else "N/A",
-                    class_="text-center",
-                    style=f"color:{color}; font-weight:bold; margin-top:-10px;"
-                ),
-                class_="p-2")
+                ui.value_box(label, formatted, theme="dark"),
+                ui.div(caption or "N/A", class_="text-center", style=f"color:{color}; font-weight:bold; margin-top:-10px;"),
+                class_="p-2"
+            )
 
+        if not df.empty:
+            group_col = get_group_col(df)
+            grouped = df.groupby(group_col).agg({
+                "rent_received": "sum",
+                "water": "sum",
+                "maintenance": "sum",
+                "opportunity_cost": "sum"
+            })
 
-        rev_now = df["rent_received"].sum()
-        rev_prev = compare_df["rent_received"].sum() if not compare_df.empty else None
-        rev_delta = pct_change(rev_now, rev_prev)
+            avg_rev = grouped["rent_received"].mean()
+            avg_cost = (grouped["water"] + grouped["maintenance"]).mean()
+            avg_opp = grouped["opportunity_cost"].mean()
 
-        cost_now = df[["water", "maintenance"]].sum().sum()
-        cost_prev = compare_df[["water", "maintenance"]].sum().sum() if not compare_df.empty else None
-        cost_delta = pct_change(cost_now, cost_prev)
+            # Load apartment list for valid unit IDs
+            apartments_df = pd.read_csv("project/app/database/apartments.csv")
+            valid_apartment_ids = set(apartments_df["id"].unique())
 
-        opp_now = df["opportunity_cost"].sum()
-        opp_prev = compare_df["opportunity_cost"].sum() if not compare_df.empty else None
+            # Filter current grouped period only (latest period for the selected view)
+            df["group"] = get_group_col(df)
+            latest_group = df["group"].max()
+            vacant_now = df.loc[(df["group"] == latest_group) & (df["vacant"] == "yes"), "apartment_id"]
+            vacant_now = len(set(vacant_now) & valid_apartment_ids)
 
-        opp_delta = pct_change(opp_now, opp_prev)
-        vacant_now = (df_apartments["vacant"] == "yes").sum()
-        # Optional: compare with previous period — if you have historical snapshot data
-        vacant_delta = None  # or use previous saved state if available
+            # === Comparison period ===
+            if not compare_df.empty:
+                compare_df["group"] = get_group_col(compare_df)
 
+                compare_grouped = compare_df.groupby("group").agg({
+                    "rent_received": "sum",
+                    "water": "sum",
+                    "maintenance": "sum",
+                    "opportunity_cost": "sum"
+                })
 
-        return ui.layout_column_wrap(
-            styled_delta("Total Revenue", rev_now, rev_delta, currency=True),
-            styled_delta("Total Costs", cost_now, cost_delta, currency=True),
-            styled_delta("Opportunity Cost", opp_now, opp_delta, currency=True),
-            styled_delta("Vacant Units", vacant_now, vacant_delta, currency=False),
-            width=1/4
-        )
+                prev_rev = compare_grouped["rent_received"].mean()
+                prev_cost = (compare_grouped["water"] + compare_grouped["maintenance"]).mean()
+                prev_opp = compare_grouped["opportunity_cost"].mean()
 
+                prev_group = compare_df["group"].max()
+                prev_vacant_apts = compare_df.loc[
+                    (compare_df["group"] == prev_group) & (compare_df["vacant"] == "yes"),
+                    "apartment_id"
+                ]
+                prev_vacant = len(set(prev_vacant_apts) & valid_apartment_ids)
+            else:
+                prev_rev = prev_cost = prev_opp = prev_vacant = None
+
+            # ✅ This must be outside the if/else blocks
+            return ui.layout_column_wrap(
+                styled_delta(f"{view_by()} Revenue", avg_rev, pct_change(avg_rev, prev_rev)),
+                styled_delta(f"{view_by()} Costs", avg_cost, pct_change(avg_cost, prev_cost)),
+                styled_delta(f"{view_by()} Opportunity Cost", avg_opp, pct_change(avg_opp, prev_opp)),
+                styled_delta("Vacant Units", vacant_now, pct_change(vacant_now, prev_vacant), currency=False),
+                width=1/4
+            )
+
+        return ui.div("No data available.")
 
 
     @output
     @render.plot
     def revenue_plot():
         import matplotlib.pyplot as plt
+        print("✅ view_by =", view_by())
+        print("✅ filtered_df length =", len(filtered_df()))
+        print("✅ df_comparison length =", len(df_comparison()))
+
         df = filtered_df()
         if df.empty:
             plt.text(0.5, 0.5, "No data for selected filters", ha="center", va="center")
             return
 
-        grouped = df.groupby(df["month"].dt.to_period("M"))["rent_received"].sum()
+        grouped = df.groupby(get_group_col(df))["rent_received"].sum()
         grouped.index = grouped.index.astype(str)
+
         plt.plot(grouped.index, grouped.values, marker="o")
-        plt.title("Monthly Revenue")
+        plt.title(f"{view_by()} Revenue")
         plt.xticks(rotation=45)
         plt.tight_layout()
+
 
     @output
     @render.plot

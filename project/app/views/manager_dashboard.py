@@ -111,67 +111,137 @@ def manager_dashboard():
 #     ),
 
 
-    ui.nav_panel(
-        "Overview",
-        ui.div(
-            # Top title bar
+    # ui.nav_panel(
+    #     "Overview",
+    #     ui.div(
+    #         # Top title bar
+    #         ui.div(
+    #             ui.h4("🏢 Rady Property Manager", class_="text-white mb-4"),
+    #             style="background-color:#111827; padding:1rem;"
+    #         ),
+
+    #         # # KPI Summary
+    #         # ui.output_ui("kpi_boxes"),
+
+    #         # # Filter Row
+    #         # ui.layout_columns(
+    #         #     ui.input_radio_buttons(
+    #         #         "view_by", 
+    #         #         "View By", 
+    #         #         choices=["Yearly", "Monthly"], 
+    #         #         selected="Yearly",
+    #         #         inline=True
+    #         #     ),
+    #         #     # ui.input_select("compare_mode", "Compare to", choices=["Previous Year", "Previous Month"], selected="Previous Month"),
+    #         #     # ui.input_select("filter_year", "Filter by Year", choices=["Overall"] + sorted(df_monthly["year"].astype(str).unique()), selected="Overall"),
+    #         #     # ui.input_select("filter_month", "Filter by Month", choices=["Overall"] + list(df_monthly["month_name"].unique()), selected="Overall"),
+    #         # ),
+    #         ui.layout_columns(
+    #             ui.input_radio_buttons(
+    #                 "view_by", 
+    #                 "View By", 
+    #                 choices=["Yearly", "Quarterly", "Monthly"], 
+    #                 selected="Monthly",
+    #                 inline=True
+    #             ),
+    #         ),
+    #         ui.output_ui("kpi_boxes"),
+    #         # Top Charts
+    #         ui.layout_columns(
+    #             ui.card(
+    #                 ui.card_header("Sales Revenue", class_="fw-bold fs-5 text-primary"),
+    #                 ui.output_plot("revenue_plot"),
+    #                 full_screen=True,
+    #                 class_="bg-white shadow mt-3"
+    #             ),
+    #             ui.card(
+    #                 ui.card_header("Cost Overview", class_="fw-bold fs-5 text-danger"),
+    #                 ui.output_plot("costs_plot"),
+    #                 full_screen=True,
+    #                 class_="bg-white shadow mt-3"
+    #             ),
+    #         ),
+
+    #         # Bottom Charts
+    #         ui.layout_columns(
+    #             ui.card(
+    #                 ui.card_header("Net Income", class_="fw-bold fs-5 text-success"),
+    #                 ui.output_plot("income_plot"),
+    #                 full_screen=True,
+    #                 class_="bg-white shadow mt-3"
+    #             ),
+    #             ui.card(
+    #                 ui.card_header("Apartment Occupancy Status", class_="fw-bold fs-5 text-secondary"),
+    #                 ui.output_plot("vacancy_plot"),
+    #                 full_screen=True,
+    #                 class_="bg-white shadow mt-3"
+    #             ),
+    #         ),
+
+        ui.nav_panel(
+            "Overview",
             ui.div(
-                ui.h4("🏢 Rady Property Manager", class_="text-white mb-4"),
-                style="background-color:#111827; padding:1rem;"
-            ),
-
-            # KPI Summary
-            ui.output_ui("kpi_boxes"),
-
-            # Filter Row
-            ui.layout_columns(
-                ui.input_select("compare_mode", "Compare to", choices=["Previous Year", "Previous Month"], selected="Previous Month"),
-                ui.input_select("filter_year", "Filter by Year", choices=["Overall"] + sorted(df_monthly["year"].astype(str).unique()), selected="Overall"),
-                ui.input_select("filter_month", "Filter by Month", choices=["Overall"] + list(df_monthly["month_name"].unique()), selected="Overall"),
-            ),
-
-            # Top Charts
-            ui.layout_columns(
-                ui.card(
-                    ui.card_header("Sales Revenue", class_="fw-bold fs-5 text-primary"),
-                    ui.output_plot("revenue_plot"),
-                    full_screen=True,
-                    class_="bg-white shadow mt-3"
+                # Top title bar
+                ui.div(
+                    ui.h4("🏢 Rady Property Manager", class_="text-white mb-4"),
+                    style="background-color:#111827; padding:1rem;"
                 ),
-                ui.card(
-                    ui.card_header("Cost Overview", class_="fw-bold fs-5 text-danger"),
-                    ui.output_plot("costs_plot"),
-                    full_screen=True,
-                    class_="bg-white shadow mt-3"
-                ),
-            ),
 
-            # Bottom Charts
-            ui.layout_columns(
-                ui.card(
-                    ui.card_header("Net Income", class_="fw-bold fs-5 text-success"),
-                    ui.output_plot("income_plot"),
-                    full_screen=True,
-                    class_="bg-white shadow mt-3"
+                # View By Filter
+                ui.layout_columns(
+                    ui.input_radio_buttons(
+                        "view_by", 
+                        "View By", 
+                        choices=["Yearly", "Quarterly", "Monthly"], 
+                        selected="Monthly",
+                        inline=True
+                    ),
                 ),
-                ui.card(
-                    ui.card_header("Apartment Occupancy Status", class_="fw-bold fs-5 text-secondary"),
-                    ui.output_plot("vacancy_plot"),
-                    full_screen=True,
-                    class_="bg-white shadow mt-3"
-                ),
-            ),
 
-            # Back Button
-            ui.div(
-                ui.input_action_button("go_back", "← Back to Home", class_="btn btn-outline-light mt-4"),
-                class_="text-end"
-            ),
-            class_="p-4",
-            style="background-color:#f5f6fa; min-height:100vh;"
-            #style="background-color:#d1d5db; min-height:100vh;"
-        )
-    ),
+                # ✅ KPI Summary — Add this below the filter row
+                ui.output_ui("kpi_boxes"),
+
+                # Top Charts
+                ui.layout_columns(
+                    ui.card(
+                        ui.card_header("Sales Revenue", class_="fw-bold fs-5 text-primary"),
+                        ui.output_plot("revenue_plot"),
+                        full_screen=True,
+                        class_="bg-white shadow mt-3"
+                    ),
+                    ui.card(
+                        ui.card_header("Cost Overview", class_="fw-bold fs-5 text-danger"),
+                        ui.output_plot("costs_plot"),
+                        full_screen=True,
+                        class_="bg-white shadow mt-3"
+                    ),
+                ),
+
+                # Bottom Charts
+                ui.layout_columns(
+                    ui.card(
+                        ui.card_header("Net Income", class_="fw-bold fs-5 text-success"),
+                        ui.output_plot("income_plot"),
+                        full_screen=True,
+                        class_="bg-white shadow mt-3"
+                    ),
+                    ui.card(
+                        ui.card_header("Apartment Occupancy Status", class_="fw-bold fs-5 text-secondary"),
+                        ui.output_plot("vacancy_plot"),
+                        full_screen=True,
+                        class_="bg-white shadow mt-3"
+                    ),
+                ),
+
+                # Back Button
+                ui.div(
+                    ui.input_action_button("go_back", "← Back to Home", class_="btn btn-outline-light mt-4"),
+                    class_="text-end"
+                ),
+                class_="p-4",
+                style="background-color:#f5f6fa; min-height:100vh;"
+            )
+        ),
 
 
         # 🟢 Listing Generator Tab

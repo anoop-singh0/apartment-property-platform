@@ -185,7 +185,7 @@ def evaluate_applicants(params, query_gemini_func):
         for i, applicant in df_raw.iterrows():
             metrics = df_metrics.iloc[i]
             
-            print(f"🔍 Evaluating: {applicant.get('full_name', 'Unknown')}")
+            print(f"Evaluating: {applicant.get('full_name', 'Unknown')}")
             
             # Get Gemini's assessment
             gemini_result = call_gemini_to_rank(applicant, metrics, query_gemini_func)
