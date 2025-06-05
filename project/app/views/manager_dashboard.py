@@ -186,6 +186,8 @@ def manager_dashboard():
                     ui.h4("🏢 Rady Property Manager", class_="text-white mb-4"),
                     style="background-color:#111827; padding:1rem;"
                 ),
+                # ✅ KPI Summary — Add this below the filter row
+                ui.output_ui("kpi_boxes"),
 
                 # View By Filter
                 ui.layout_columns(
@@ -198,8 +200,6 @@ def manager_dashboard():
                     ),
                 ),
 
-                # ✅ KPI Summary — Add this below the filter row
-                ui.output_ui("kpi_boxes"),
 
                 # Top Charts
                 ui.layout_columns(

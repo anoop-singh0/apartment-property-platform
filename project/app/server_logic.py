@@ -548,7 +548,7 @@ Please try again or contact support if the issue persists."""
         else:  # Monthly
             previous = current_latest - pd.DateOffset(months=1)
             return df[df["month"].dt.to_period("M") == previous.to_period("M")]
-        
+            
     @output
     @render.ui
     def kpi_boxes():
@@ -568,15 +568,14 @@ Please try again or contact support if the issue persists."""
                 print(f"⚠️ Error in pct_change: {e}")
                 return None
 
-
         def styled_delta(label, value, delta, currency=True):
             emoji = "📈" if delta is not None and delta > 0 else "📉"
             color = "green" if delta is not None and delta > 0 else "red"
-            caption = f"{emoji} {delta:+.2f}%" if delta is not None else ""
+            caption = f"{emoji} {delta:+.2f}%" if delta is not None else "↔ No change"
             formatted = f"${int(value):,}" if currency else f"{int(value):,}"
             return ui.div(
                 ui.value_box(label, formatted, theme="dark"),
-                ui.div(caption or "N/A", class_="text-center", style=f"color:{color}; font-weight:bold; margin-top:-10px;"),
+                ui.div(caption, class_="text-center", style=f"color:{color}; font-weight:bold; margin-top:-10px;"),
                 class_="p-2"
             )
 
@@ -593,19 +592,20 @@ Please try again or contact support if the issue persists."""
             avg_cost = (grouped["water"] + grouped["maintenance"]).mean()
             avg_opp = grouped["opportunity_cost"].mean()
 
-            # Load apartment list for valid unit IDs
+            # Load valid apartments list
             apartments_df = pd.read_csv("project/app/database/apartments.csv")
             valid_apartment_ids = set(apartments_df["id"].unique())
 
-            # Filter current grouped period only (latest period for the selected view)
-            df["group"] = get_group_col(df)
+            # Compute current vacant count for the latest group
+            df["group"] = group_col
             latest_group = df["group"].max()
-            vacant_now = df.loc[(df["group"] == latest_group) & (df["vacant"] == "yes"), "apartment_id"]
-            vacant_now = len(set(vacant_now) & valid_apartment_ids)
+            vacant_now_set = set(df.loc[(df["group"] == latest_group) & (df["vacant"] == "yes"), "apartment_id"])
+            vacant_now = len(vacant_now_set & valid_apartment_ids)
 
             # === Comparison period ===
             if not compare_df.empty:
-                compare_df["group"] = get_group_col(compare_df)
+                compare_group_col = get_group_col(compare_df)
+                compare_df["group"] = compare_group_col
 
                 compare_grouped = compare_df.groupby("group").agg({
                     "rent_received": "sum",
@@ -619,15 +619,14 @@ Please try again or contact support if the issue persists."""
                 prev_opp = compare_grouped["opportunity_cost"].mean()
 
                 prev_group = compare_df["group"].max()
-                prev_vacant_apts = compare_df.loc[
+                prev_vacant_set = set(compare_df.loc[
                     (compare_df["group"] == prev_group) & (compare_df["vacant"] == "yes"),
                     "apartment_id"
-                ]
-                prev_vacant = len(set(prev_vacant_apts) & valid_apartment_ids)
+                ])
+                prev_vacant = len(prev_vacant_set & valid_apartment_ids)
             else:
                 prev_rev = prev_cost = prev_opp = prev_vacant = None
 
-            # ✅ This must be outside the if/else blocks
             return ui.layout_column_wrap(
                 styled_delta(f"{view_by()} Revenue", avg_rev, pct_change(avg_rev, prev_rev)),
                 styled_delta(f"{view_by()} Costs", avg_cost, pct_change(avg_cost, prev_cost)),
@@ -643,23 +642,22 @@ Please try again or contact support if the issue persists."""
     @render.plot
     def revenue_plot():
         import matplotlib.pyplot as plt
-        print("✅ view_by =", view_by())
-        print("✅ filtered_df length =", len(filtered_df()))
-        print("✅ df_comparison length =", len(df_comparison()))
-
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data for selected filters", ha="center", va="center")
+            plt.text(0.5, 0.5, "No data", ha="center", va="center")
             return
 
         grouped = df.groupby(get_group_col(df))["rent_received"].sum()
         grouped.index = grouped.index.astype(str)
 
-        plt.plot(grouped.index, grouped.values, marker="o")
-        plt.title(f"{view_by()} Revenue")
-        plt.xticks(rotation=45)
-        plt.tight_layout()
-
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.plot(grouped.index, grouped.values, marker="o", linewidth=2, color="#2563eb")
+        ax.set_ylabel("Revenue ($)", fontsize=11)
+        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
+        ax.grid(True, linestyle="--", alpha=0.3)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        fig.tight_layout()
 
     @output
     @render.plot
@@ -667,17 +665,22 @@ Please try again or contact support if the issue persists."""
         import matplotlib.pyplot as plt
         df = filtered_df().copy()
         if df.empty:
-            plt.text(0.5, 0.5, "No data for selected filters", ha="center", va="center")
+            plt.text(0.5, 0.5, "No data", ha="center", va="center")
             return
 
         df["total_cost"] = df[["water", "maintenance"]].sum(axis=1)
-        grouped = df.groupby(df["month"].dt.to_period("M"))["total_cost"].sum()
+        grouped = df.groupby(get_group_col(df))["total_cost"].sum()
         grouped.index = grouped.index.astype(str)
 
-        plt.plot(grouped.index, grouped.values, marker="o", color="red")
-        plt.title("Monthly Costs")
-        plt.xticks(rotation=45)
-        plt.tight_layout()
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.plot(grouped.index, grouped.values, marker="o", linewidth=2, color="#dc2626")
+        ax.set_ylabel("Costs ($)", fontsize=11)
+        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
+        ax.grid(True, linestyle="--", alpha=0.3)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        fig.tight_layout()
+
 
     @output
     @render.plot
@@ -685,10 +688,10 @@ Please try again or contact support if the issue persists."""
         import matplotlib.pyplot as plt
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data for selected filters", ha="center", va="center")
+            plt.text(0.5, 0.5, "No data", ha="center", va="center")
             return
 
-        grouped = df.groupby(df["month"].dt.to_period("M")).agg({
+        grouped = df.groupby(get_group_col(df)).agg({
             "rent_received": "sum",
             "water": "sum",
             "maintenance": "sum"
@@ -696,34 +699,96 @@ Please try again or contact support if the issue persists."""
         grouped["net_income"] = grouped["rent_received"] - (grouped["water"] + grouped["maintenance"])
         grouped.index = grouped.index.astype(str)
 
-        plt.plot(grouped.index, grouped["net_income"], marker="o", color="green")
-        plt.title("Monthly Net Income")
-        plt.xticks(rotation=45)
-        plt.tight_layout()
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.plot(grouped.index, grouped["net_income"], marker="o", linewidth=2, color="#16a34a")
+        ax.set_ylabel("Net Income ($)", fontsize=11)
+        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
+        ax.grid(True, linestyle="--", alpha=0.3)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        fig.tight_layout()
 
+    # @output
+    # @render.plot
+    # def vacancy_plot():
+    #     import matplotlib.pyplot as plt
+    #     df = filtered_df()
+    #     if df.empty:
+    #         plt.text(0.5, 0.5, "No data", ha="center", va="center")
+    #         return
+
+    #     grouped = df.groupby(get_group_col(df)).agg(
+    #         total_apartments=("apartment_id", "nunique"),
+    #         vacant_apartments=("rent_received", lambda x: (x == 0).sum())
+    #     ).copy()
+
+    #     grouped["occupied_apartments"] = grouped["total_apartments"] - grouped["vacant_apartments"]
+    #     grouped.index = grouped.index.astype(str)
+
+    #     x = grouped.index
+    #     fig, ax = plt.subplots(figsize=(8, 4))
+
+    #     ax.plot(x, grouped["total_apartments"], marker="o", label="Total", color="#6b7280", linewidth=2)
+    #     ax.plot(x, grouped["vacant_apartments"], marker="o", label="Vacant", color="#dc2626", linewidth=2)
+    #     ax.plot(x, grouped["occupied_apartments"], marker="o", label="Occupied", color="#16a34a", linewidth=2)
+
+    #     ax.set_ylabel("Units", fontsize=11)
+    #     plt.xticks(ticks=range(len(x)), labels=x, rotation=45, ha="right")
+
+    #     ax.legend(loc="best", frameon=False)
+    #     ax.grid(True, linestyle="--", alpha=0.3)
+    #     ax.spines["top"].set_visible(False)
+    #     ax.spines["right"].set_visible(False)
+    #     fig.tight_layout()
     @output
     @render.plot
     def vacancy_plot():
         import matplotlib.pyplot as plt
+
+        # Load full apartment list (used for total_apartments)
+        apartments_df = pd.read_csv("project/app/database/apartments.csv")
+        total_apartments = apartments_df["id"].nunique()
+        print(f"✅ Total apartments from apartments.csv: {total_apartments}")
+
+        # Load monthly data and group
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data for selected filters", ha="center", va="center")
+            plt.text(0.5, 0.5, "No data", ha="center", va="center")
             return
 
-        grouped = df.groupby(df["month"].dt.to_period("M")).agg(
-            total_apartments=("apartment_id", "nunique"),
-            vacant_apartments=("rent_received", lambda x: (x == 0).sum())
+        df["group"] = get_group_col(df)
+        print("📅 Grouped periods:", df["group"].unique())
+
+        # Count vacant apartments (distinct apartment_id) in each group
+        def count_vacant(x):
+            vacant_count = df.loc[x.index].query('vacant == "yes"')["apartment_id"].nunique()
+            print(f"🛑 Vacant in {df.loc[x.index]['group'].iloc[0]}: {vacant_count}")
+            return vacant_count
+
+        grouped = df.groupby("group").agg(
+            vacant_apartments=("apartment_id", count_vacant)
         )
+        grouped["total_apartments"] = total_apartments
         grouped["occupied_apartments"] = grouped["total_apartments"] - grouped["vacant_apartments"]
         grouped.index = grouped.index.astype(str)
 
-        plt.plot(grouped.index, grouped["total_apartments"], marker="o", label="Total", color="gray")
-        plt.plot(grouped.index, grouped["vacant_apartments"], marker="o", label="Vacant", color="red")
-        plt.plot(grouped.index, grouped["occupied_apartments"], marker="o", label="Occupied", color="green")
-        plt.title("Apartment Occupancy Status")
-        plt.legend()
-        plt.xticks(rotation=45)
-        plt.tight_layout()
+        print("📊 Final grouped DataFrame:\n", grouped)
+
+        # Plot
+        x = grouped.index
+        fig, ax = plt.subplots(figsize=(8, 4))
+
+        ax.plot(x, grouped["total_apartments"], marker="o", label="Total", color="#6b7280", linewidth=2)
+        ax.plot(x, grouped["vacant_apartments"], marker="o", label="Vacant", color="#dc2626", linewidth=2)
+        ax.plot(x, grouped["occupied_apartments"], marker="o", label="Occupied", color="#16a34a", linewidth=2)
+
+        ax.set_ylabel("Units", fontsize=11)
+        plt.xticks(ticks=range(len(x)), labels=x, rotation=45, ha="right")
+        ax.legend(loc="best", frameon=False)
+        ax.grid(True, linestyle="--", alpha=0.3)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        fig.tight_layout()
 
 
     @reactive.effect
