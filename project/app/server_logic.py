@@ -708,38 +708,6 @@ Please try again or contact support if the issue persists."""
         ax.spines["right"].set_visible(False)
         fig.tight_layout()
 
-    # @output
-    # @render.plot
-    # def vacancy_plot():
-    #     import matplotlib.pyplot as plt
-    #     df = filtered_df()
-    #     if df.empty:
-    #         plt.text(0.5, 0.5, "No data", ha="center", va="center")
-    #         return
-
-    #     grouped = df.groupby(get_group_col(df)).agg(
-    #         total_apartments=("apartment_id", "nunique"),
-    #         vacant_apartments=("rent_received", lambda x: (x == 0).sum())
-    #     ).copy()
-
-    #     grouped["occupied_apartments"] = grouped["total_apartments"] - grouped["vacant_apartments"]
-    #     grouped.index = grouped.index.astype(str)
-
-    #     x = grouped.index
-    #     fig, ax = plt.subplots(figsize=(8, 4))
-
-    #     ax.plot(x, grouped["total_apartments"], marker="o", label="Total", color="#6b7280", linewidth=2)
-    #     ax.plot(x, grouped["vacant_apartments"], marker="o", label="Vacant", color="#dc2626", linewidth=2)
-    #     ax.plot(x, grouped["occupied_apartments"], marker="o", label="Occupied", color="#16a34a", linewidth=2)
-
-    #     ax.set_ylabel("Units", fontsize=11)
-    #     plt.xticks(ticks=range(len(x)), labels=x, rotation=45, ha="right")
-
-    #     ax.legend(loc="best", frameon=False)
-    #     ax.grid(True, linestyle="--", alpha=0.3)
-    #     ax.spines["top"].set_visible(False)
-    #     ax.spines["right"].set_visible(False)
-    #     fig.tight_layout()
     @output
     @render.plot
     def vacancy_plot():
