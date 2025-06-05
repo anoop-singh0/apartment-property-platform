@@ -572,5 +572,24 @@ def manager_dashboard():
             )
         ),
 
+        ui.nav_panel(
+            "Pricing Optimizer",
+            ui.layout_columns(
+                ui.card(
+                    ui.card_header("💹 Optimized Rent Suggestions"),
+                    ui.output_table("optimization_table"),
+                    ui.input_action_button("optimize_prices", "🔄 Run Price Optimization", class_="btn-primary mt-3"),
+                    full_screen=True,
+                    class_="mt-3"
+                ),
+                ui.card(
+                    ui.card_header("🔧 Price Optimization Summary"),
+                    ui.output_ui("price_summary_table"),
+                    full_screen=True,
+                    class_="mt-3"
+                )
+            )
+        ),
+
         title="Manager Dashboard"
     )
