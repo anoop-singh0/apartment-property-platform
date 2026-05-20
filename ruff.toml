@@ -1,0 +1,53 @@
+target-version = "py312"
+line-length = 100
+src = ["apps/api", "pipelines", "scripts", "tests"]
+extend-exclude = [
+    "apps/shiny-legacy",  # deprecated, scheduled for deletion in Phase 11
+    "apps/web",           # JS/TS project — handled by biome/prettier
+    "apps/evidence",      # SQL + Markdown, no Python
+    "dbt_project",        # Jinja-SQL, not Python
+    "notebooks",          # noisy formatting in .ipynb
+    ".venv",
+    "build",
+    "dist",
+]
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade (use modern syntax)
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "SIM",  # flake8-simplify
+    "TCH",  # flake8-type-checking
+    "RUF",  # ruff-specific
+    "PT",   # flake8-pytest-style
+    "S",    # flake8-bandit (security)
+]
+ignore = [
+    "E501",   # line too long — formatter handles it
+    "S101",   # asserts are fine in tests
+    "B008",   # function-call-in-default-arg — common in FastAPI deps
+    "N803",   # argument should be lowercase — pandas convention violates
+    "N806",   # variable should be lowercase — same
+]
+
+[lint.per-file-ignores]
+"tests/**/*.py" = ["S", "N", "PT011"]
+"scripts/**/*.py" = ["S", "T201"]  # print() OK in scripts
+# Auto-generated Alembic migration files — exempt from style/typing nits.
+# The autogenerate output is what it is; we don't want to hand-edit every one.
+"apps/api/alembic/versions/*.py" = ["N", "I", "UP", "TCH", "E501", "B", "F"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+[lint.isort]
+known-first-party = ["app", "pipelines", "scripts", "tests"]
+combine-as-imports = true

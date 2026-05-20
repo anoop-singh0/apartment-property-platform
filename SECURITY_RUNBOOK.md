@@ -84,7 +84,7 @@ After pushing, click around the new repo on GitHub:
 
 - The file tree should not contain `project/app/.env`, `project/app/credentials.json`, or anything under `project/app/database/`.
 - The **commits** view should still show your history (just rewritten — different SHAs).
-- Search the repo for `sk-` and `BEGIN PRIVATE KEY` — should return zero matches.
+- Search the repo for `sk-` and for the PEM private-key header (`BEGIN` + space + `PRIVATE` + space + `KEY`) — should return zero matches.
 
 ## Why this matters
 

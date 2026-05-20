@@ -1,22 +1,133 @@
 [project]
-name = "mgta-495-project"
+name = "rady-property-platform"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-augmented analytics platform for property management — built on Claude, FastAPI, Postgres, dbt, Prefect, and Next.js."
 readme = "README.md"
-requires-python = ">=3.12.7"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+authors = [{ name = "Olivia C." }]
+
+# Runtime dependencies needed for ANY part of the platform to import cleanly.
+# Per-app heavy dependencies live in [dependency-groups] below.
 dependencies = [
-    "fpdf>=1.7.2",
-    "google>=3.0.0",
-    "google-api-python-client>=2.170.0",
-    "google-generativeai>=0.8.5",
-    "jinja2>=3.1.6",
-    "matplotlib>=3.10.3",
-    "orjson>=3.10.18",
-    "pandas>=2.2.3",
-    "parsedatetime>=2.6",
-    "python-dotenv>=1.1.0",
-    "reportlab>=4.4.1",
-    "scikit-learn>=1.6.1",
-    "seaborn>=0.13.2",
-    "shiny>=1.4.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "python-dotenv>=1.0",
+    "structlog>=24.4",
 ]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Dependency groups (PEP 735 — natively supported by uv).
+# Install all of them locally with:  `uv sync --all-groups`
+# Install one with:                   `uv sync --group api`
+# ─────────────────────────────────────────────────────────────────────────────
+[dependency-groups]
+
+# FastAPI backend (Phase 3+)
+api = [
+    "fastapi[standard]>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlmodel>=0.0.22",
+    "psycopg[binary,pool]>=3.2",
+    "alembic>=1.13",
+    "anthropic>=0.39",
+    "voyageai>=0.3",
+    "langfuse>=2.50",
+    "httpx>=0.27",
+    "python-multipart>=0.0.20",
+    "reportlab>=4.2",
+    "pillow>=11.0",
+    "tenacity>=9.0",
+    "sqlglot>=25.0",  # for SQL validation in the text-to-sql tool
+    "pgvector>=0.3",  # SQLAlchemy column type for embeddings
+]
+
+# Pipelines: Prefect ELT, embeddings, scraping (Phases 5, 7)
+pipelines = [
+    "prefect>=3.1",
+    "great-expectations>=1.0",
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "requests>=2.32",
+    "beautifulsoup4>=4.12",
+    "selenium>=4.27",
+    "lxml>=5.3",
+    "faker>=33.0",  # synthetic data generator (Phase 2)
+    "duckdb>=1.1",
+    "sqlalchemy>=2.0",
+    "anthropic>=0.39",
+    "voyageai>=0.3",
+    "pgvector>=0.3",
+    "faker>=33.0",
+    "sqlmodel>=0.0.22",
+    "psycopg[binary]>=3.2",
+]
+
+# Notebooks: EDA + ML model dev (Phase 8)
+notebooks = [
+    "jupyter>=1.1",
+    "ipykernel>=6.29",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "plotly>=5.24",
+    "scikit-learn>=1.5",
+    "xgboost>=2.1",
+    "lightgbm>=4.5",
+    "shap>=0.46",
+    "mlflow>=2.18",
+]
+
+# dbt warehouse (Phase 6)
+dbt = [
+    "dbt-core>=1.8",
+    "dbt-postgres>=1.8",
+    "dbt-duckdb>=1.8",
+]
+
+# Dev tooling — install with `uv sync --group dev`
+dev = [
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "pre-commit>=4.0",
+    "ipython>=8.29",
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Hatchling build (uv default) — we don't actually ship a wheel, but a build
+# backend is required by the spec.
+# ─────────────────────────────────────────────────────────────────────────────
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["core"]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# pytest
+# ─────────────────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra -q --strict-markers"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# mypy
+# ─────────────────────────────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.12"
+strict = false
+ignore_missing_imports = true
+exclude = ["apps/shiny-legacy/.*"]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# uv
+# ─────────────────────────────────────────────────────────────────────────────
+[tool.uv]
+default-groups = ["api", "pipelines", "dev"]
