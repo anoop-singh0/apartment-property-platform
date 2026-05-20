@@ -16,8 +16,7 @@ from tools.applicant_ranking_tool import evaluate_applicants
 from tools.image_describer_tool import describe_image
 from tools.contract_generator_tool import generate_contract_pdf
 
-
-from tools.pricing_optimizer_tool import optimize_pricing_tool
+from tools.regression import logistic_price_optimizer 
 
 
 
@@ -56,7 +55,7 @@ def delegate_manager_tool(user_input: str, params=None, query_gemini_func=None, 
             "- answer_apartment_question: To answer freeform tenant questions about available apartments.\n"
             "- describe_image: To describe an image based on a provided URL.\n"
             "- generate_contract: To create a personalized rental agreement in PDF format.\n"
-            "- optimize_pricing: Use this to run a regression model to suggest optimal rental prices based on local competition. Updates apartment.csv with optimized prices.\n"
+            "- optimize_pricing: Use this to run a regression model to suggest optimal rental prices based on local competition with optimized prices.\n"
 
             #"IMPORTANT: For ANY mention of maintenance, repairs, fixes, broken items, or unit problems, ALWAYS use 'maintenance_conversation'.\n"
             "DO NOT switch tools in the middle of a conversation unless the user changes topics. Always respond in pure JSON like: {\"tool\": \"maintenance_conversation\"}\n" 
@@ -128,7 +127,9 @@ def delegate_manager_tool(user_input: str, params=None, query_gemini_func=None, 
         return generate_contract_pdf(params, query_gemini_func=query_gemini_func)
     
     elif tool == "optimize_pricing":
-        return optimize_pricing_tool()
+        file_path = params.get("uploaded_csv_path")
+        return logistic_price_optimizer(file_path, query_gemini_func)
+
 
     else:
         return {"error": f"Unknown tool: {tool}"}

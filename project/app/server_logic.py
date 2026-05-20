@@ -1,36 +1,3 @@
-# import os
-# import shutil
-# import pandas as pd
-# from shiny import ui, reactive, render
-# #from delegator import delegate_tool
-# from dotenv import load_dotenv
-# import google.generativeai as genai
-# from google.oauth2 import service_account
-# from googleapiclient.discovery import build
-# from shiny import reactive, render, ui
-
-
-
-
-
-
-# # ...[all existing imports]...
-# from shiny import ui, reactive, render
-# from dotenv import load_dotenv
-# import google.generativeai as genai
-# from google.oauth2 import service_account
-# from googleapiclient.discovery import build
-
-
-# from tenant_delegator import delegate_tenant_tool as tenant_delegate_tool
-# from manager_delegator import delegate_manager_tool as manager_delegate_tool
-
-# import os
-# os.environ["MPLCONFIGDIR"] = "/tmp/mplconfig"
-# import matplotlib.pyplot as plt
-# from shiny import input, output, session, render, ui
-
-
 import os
 import shutil
 
@@ -72,6 +39,8 @@ def build_server(input, output, session, current_page):
     CALENDAR_ID = "c_51cc06d1a8c3ff0b655f296b3aecfb428326478c265e91075ddadd5bdf1c0079@group.calendar.google.com"
     credentials = service_account.Credentials.from_service_account_file(SERVICE_ACCOUNT_FILE, scopes=SCOPES)
     calendar_service = build("calendar", "v3", credentials=credentials)
+
+    
     from shiny import ui, reactive, render  
     # === Navigation ===
     @reactive.effect
@@ -124,100 +93,121 @@ def build_server(input, output, session, current_page):
     maintenance_chat = ui.Chat(id="maintenance_chat")
     maintenance_memory = reactive.Value({})
 
+    # @maintenance_chat.on_user_submit
+    # async def _(user_input: str):
+    #     memory = maintenance_memory.get()
+    #     try:
+    #         result = manager_delegate_tool(
+    #             user_input=user_input,
+    #             params={**memory, "chat_history": [{"role": "user", "content": user_input}], "query_gemini_func": query_gemini},
+    #             query_gemini_func=query_gemini
+    #         )
+    #         # Use the message from the result, with a fallback for debugging
+    #         message = result.get("message", f"No message returned. Status: {result.get('status', 'unknown')}")
+    #         await maintenance_chat.append_message(message)
+            
+    #         # Handle different status responses
+    #         if result.get("status") in ("awaiting_approval", "sent"):
+    #             maintenance_memory.set({})
+    #         elif result.get("status") == "awaiting_info" and result.get("params"):
+    #             memory.update(result["params"])
+    #             maintenance_memory.set(memory)
+    #     except Exception as e:
+    #         await maintenance_chat.append_message(f"❌ Error: {str(e)}")
+    from tools.maintenance_tool import handle_maintenance_conversation, draft_maintenance_email
     @maintenance_chat.on_user_submit
     async def _(user_input: str):
         memory = maintenance_memory.get()
         try:
-            result = manager_delegate_tool(
+            # Step 1: Collect info via conversation tool
+            result = handle_maintenance_conversation(
                 user_input=user_input,
-                params={**memory, "chat_history": [{"role": "user", "content": user_input}], "query_gemini_func": query_gemini},
+                params=memory,
                 query_gemini_func=query_gemini
             )
-            # Use the message from the result, with a fallback for debugging
             message = result.get("message", f"No message returned. Status: {result.get('status', 'unknown')}")
-            await maintenance_chat.append_message(message)
-            
-            # Handle different status responses
-            if result.get("status") in ("awaiting_approval", "sent"):
-                maintenance_memory.set({})
-            elif result.get("status") == "awaiting_info" and result.get("params"):
-                memory.update(result["params"])
-                maintenance_memory.set(memory)
+
+            # Step 2: If ready, draft the email and show it
+            if result.get("status") == "ready_to_draft":
+                email_result = draft_maintenance_email(result["params"], query_gemini)
+                preview = (
+                    f"<b>Subject:</b> {email_result['subject']}<br><br>"
+                    f"{email_result['body'].replace(chr(10), '<br>')}"
+                )
+                await maintenance_chat.append_message(preview)
+                maintenance_memory.set({})  # Reset after draft
+            else:
+                # Continue collecting info
+                await maintenance_chat.append_message(message)
+                # Update memory with new params
+                if result.get("params"):
+                    memory.update(result["params"])
+                    maintenance_memory.set(memory)
         except Exception as e:
             await maintenance_chat.append_message(f"❌ Error: {str(e)}")
 
+# === Price Optimization ===
 
-# === Pricing Optimizer ===
-    # @reactive.effect
-    # @reactive.event(input.optimize_prices)
-    # def do_price_optimization():
-    #     result = delegate_tool(
-    #         user_input="optimize_pricing",
-    #         query_gemini_func=query_gemini
-    #     )
-    #     print("🔧 Optimization result:", result)
-    #     if result.get("status") == "success":
-    #         df = result.get("summary")
-    #         if isinstance(df, pd.DataFrame):
-    #             optimize_summary_df.set(df)
-    #         else:
-    #             print("⚠️ No DataFrame in result['summary']")
-    #     else:
-    #         print(f"❌ Optimization failed: {result.get('error')}")
-
-    from tools.pricing_optimizer_tool import optimize_pricing_tool  # ✅ import your tool
+    from tools.regression import logistic_price_optimizer  # <-- your new logistic regression tool
     from manager_delegator import delegate_manager_tool as manager_delegate_tool
+    import pandas as pd
+    from shiny import reactive, render, ui
 
-
+    # === Reactive values ===
     price_summary_val = reactive.Value([])
+    price_summary_message = reactive.Value("")
 
     @reactive.effect
     @reactive.event(input.optimize_prices)
     def do_price_optimization():
+        uploaded = input.optimization_upload()
+        if not uploaded:
+            price_summary_val.set([])
+            price_summary_message.set("❌ Please upload a CSV file.")
+            return
+
+        file_path = uploaded[0]["datapath"]
         result = manager_delegate_tool(
             user_input="optimize_pricing",
+            params={"uploaded_csv_path": file_path},
             query_gemini_func=query_gemini
         )
-        print("🔧 Optimization result:", result)
+
         if result.get("status") == "success":
-            price_summary_val.set(result["summary"])
+            price_summary_val.set(result["preview_table"].to_dict(orient="records"))
+            price_summary_message.set(result["summary"])
         else:
-            print("❌ Optimization failed:", result.get("error"))
+            price_summary_val.set([])
+            price_summary_message.set(f"❌ Optimization failed: {result.get('error')}")
 
-
-
-    # optimize_summary_df = reactive.Value(None)
-
-    # @output
-    # @render.table
-    # def optimization_table():
-    #     df = optimize_summary_df.get()
-    #     return df if df is not None else pd.DataFrame(columns=["id", "name", "bed", "bath", "sqft", "predicted_rent", "opportunity_cost"])
+    # === Table Output ===
     @output
     @render.table
     def price_optimization_table():
         import pandas as pd
         data = price_summary_val.get()
-        return pd.DataFrame(data) if data else pd.DataFrame(columns=["id", "name", "bed", "bath", "sqft", "predicted_rent", "opportunity_cost"])
+        return pd.DataFrame(data) if data else pd.DataFrame(
+            columns=["id", "name", "bed", "bath", "sqft", "rent", "optimal_price", "opportunity_cost"]
+    )
 
     @output
-    @render.ui
-    def price_summary_table():
+    @render.table
+    def price_table():
+        import pandas as pd
         rows = price_summary_val.get()
-        if not rows:
-            return ui.p("No optimization results yet.")
+        return pd.DataFrame(rows) if rows else pd.DataFrame(columns=[
+            "id", "name", "bed", "bath", "sqft", "rent", "optimal_price", "opportunity_cost"
+        ])
 
-        return ui.div(
-            ui.tags.table(
-                ui.tags.thead(
-                    ui.tags.tr(*[ui.tags.th(col) for col in rows[0].keys()])
-                ),
-                ui.tags.tbody(
-                    *[ui.tags.tr(*[ui.tags.td(str(cell)) for cell in row.values()]) for row in rows]
-                ),
-                class_="table table-striped mt-4"
-            )
-        )
+
+
+    # === Markdown Summary Output ===
+    @output
+    @render.ui
+    def optimization_summary_ui():
+        summary = price_summary_message.get()
+        return ui.markdown(summary) if summary else ui.p("Upload a file to begin optimization.")
+
 
     # === Manager: Applicant Review ===
 # ===== AI APPLICANT BUTTON HANDLERS =====
@@ -232,10 +222,26 @@ def build_server(input, output, session, current_page):
         if not results:
             return ui.div(
                 ui.div(
-                    ui.h5("👋 Welcome to AI Applicant Tools!", class_="text-center text-primary"),
-                    ui.p("Click the buttons above to start evaluating your rental applicants with AI.", class_="text-center"),
-                    ui.div("🤖", class_="text-center", style="font-size: 3rem; opacity: 0.3;"),
-                    class_="text-center p-4"
+                    ui.h4(
+                        "Welcome to Applicant Evaluation",
+                        style="""
+                            font-family: 'Georgia', serif;
+                            color: #3c2415;
+                            text-align: center;
+                            font-weight: bold;
+                            margin-bottom: 1rem;
+                        """
+                    ),
+                    ui.p(
+                        "Click the buttons above to start evaluating your rental applicants with AI-powered analysis.",
+                        style="""
+                            font-family: 'Georgia', serif;
+                            color: #8b7355;
+                            text-align: center;
+                            font-style: italic;
+                            margin-bottom: 2rem;
+                        """
+                    ),
                 )
             )
         return ui.div(ui.markdown(results))
@@ -282,66 +288,66 @@ def build_server(input, output, session, current_page):
                     if request_type == "eval_all":
                         response = f"""# 📋 Complete Applicant Evaluation
 
-## 📊 Summary
-- **Total Applicants Processed**: {total_count}
-- **Evaluation Status**: ✅ Complete
-- **Top Applicant**: {applicants[0]['name'] if applicants else 'N/A'}
+                                    ## 📊 Summary
+                                    - **Total Applicants Processed**: {total_count}
+                                    - **Evaluation Status**: ✅ Complete
+                                    - **Top Applicant**: {applicants[0]['name'] if applicants else 'N/A'}
 
-## 🏆 Top 5 Candidates
+                                    ## 🏆 Top 5 Candidates
 
-"""
+                                    """
                         for i, applicant in enumerate(applicants[:5], 1):
                             medals = ["🥇", "🥈", "🥉", "🏅", "⭐"]
                             medal = medals[i-1] if i <= len(medals) else "📋"
                             
                             response += f"""### {medal} {i}. {applicant['name']} - {applicant['adjusted_score']}/100
 
-- **📧 Email**: {applicant['email']}
-- **📞 Phone**: {applicant['phone']}
-- **💰 Income Ratio**: {applicant.get('income_ratio', 'N/A')}x rent
-- **✅ Requirements**: 
-  - Income: {'✅' if applicant.get('meets_income_req') else '❌'}
-  - Credit: {'✅' if applicant.get('credit_ok') else '❌'}
-  - Employment: {'✅' if applicant.get('stable_employment') else '❌'}
+                            - **📧 Email**: {applicant['email']}
+                            - **📞 Phone**: {applicant['phone']}
+                            - **💰 Income Ratio**: {applicant.get('income_ratio', 'N/A')}x rent
+                            - **✅ Requirements**: 
+                            - Income: {'✅' if applicant.get('meets_income_req') else '❌'}
+                            - Credit: {'✅' if applicant.get('credit_ok') else '❌'}
+                            - Employment: {'✅' if applicant.get('stable_employment') else '❌'}
 
-**🤖 AI Assessment**: {applicant['summary']}
+                            **🤖 AI Assessment**: {applicant['summary']}
 
----
-"""
+                            ---
+                            """
                     
                     elif request_type == "top_5":
                         response = f"""# 🏆 Top 5 Rental Applicants
 
-**Total Evaluated**: {total_count}
+                                    **Total Evaluated**: {total_count}
 
-"""
+                                    """
                         medals = ["🥇", "🥈", "🥉", "🏅", "⭐"]
                         for i, applicant in enumerate(applicants[:5], 1):
                             response += f"""## {medals[i-1]} {applicant['name']} - {applicant['adjusted_score']}/100
 
-**Contact**: {applicant['email']} | {applicant['phone']}
+                                        **Contact**: {applicant['email']} | {applicant['phone']}
 
-**Financial Profile**:
-- Income-to-Rent Ratio: {applicant.get('income_ratio', 'N/A')}x
-- Meets 3x Income Rule: {'✅ Yes' if applicant.get('meets_income_req') else '❌ No'}
+                                        **Financial Profile**:
+                                        - Income-to-Rent Ratio: {applicant.get('income_ratio', 'N/A')}x
+                                        - Meets 3x Income Rule: {'✅ Yes' if applicant.get('meets_income_req') else '❌ No'}
 
-**Qualifications**:
-- Credit Score ≥650: {'✅ Yes' if applicant.get('credit_ok') else '❌ No'}
-- Stable Employment: {'✅ Yes' if applicant.get('stable_employment') else '❌ No'}
+                                        **Qualifications**:
+                                        - Credit Score ≥650: {'✅ Yes' if applicant.get('credit_ok') else '❌ No'}
+                                        - Stable Employment: {'✅ Yes' if applicant.get('stable_employment') else '❌ No'}
 
-**AI Evaluation**: {applicant['summary']}
+                                        **AI Evaluation**: {applicant['summary']}
 
----
-"""
+                                        ---
+                                        """
                     
                     elif request_type == "full_ranking":
                         response = f"""# 📊 Complete Applicant Rankings
 
-**Total Applicants**: {total_count}
+                                        **Total Applicants**: {total_count}
 
-## Full Ranking List:
+                                        ## Full Ranking List:
 
-"""
+                                        """
                         for i, applicant in enumerate(applicants, 1):
                             # Create a percentage-based progress indicator
                             score = applicant['adjusted_score']
@@ -353,35 +359,35 @@ def build_server(input, output, session, current_page):
                         
                         response += f"""
 
-## 📈 Quick Stats:
-- **Highest Score**: {applicants[0]['adjusted_score']}/100 ({applicants[0]['name']})
-- **Average Score**: {sum(a['adjusted_score'] for a in applicants)/len(applicants):.1f}/100
-- **Lowest Score**: {applicants[-1]['adjusted_score']}/100 ({applicants[-1]['name']})
-"""
+                                    ## 📈 Quick Stats:
+                                    - **Highest Score**: {applicants[0]['adjusted_score']}/100 ({applicants[0]['name']})
+                                    - **Average Score**: {sum(a['adjusted_score'] for a in applicants)/len(applicants):.1f}/100
+                                    - **Lowest Score**: {applicants[-1]['adjusted_score']}/100 ({applicants[-1]['name']})
+                                    """
                 else:
                     response = f"""# ❌ Evaluation Error
 
-**Error**: {result.get('error', 'Unknown error occurred')}
+                                    **Error**: {result.get('error', 'Unknown error occurred')}
 
-**Message**: {result.get('message', 'No additional details available')}
+                                    **Message**: {result.get('message', 'No additional details available')}
 
-Please check your data file and try again."""
+                                    Please check your data file and try again."""
             
             applicant_results_val.set(response)
             
         except Exception as e:
             error_response = f"""# ❌ Processing Error
 
-An error occurred while evaluating applicants:
+                                An error occurred while evaluating applicants:
 
-**Error Details**: {str(e)}
+                                **Error Details**: {str(e)}
 
-**Troubleshooting**:
-1. Ensure the applicant data file exists
-2. Check your internet connection for AI processing
-3. Verify your API credentials
+                                **Troubleshooting**:
+                                1. Ensure the applicant data file exists
+                                2. Check your internet connection for AI processing
+                                3. Verify your API credentials
 
-Please try again or contact support if the issue persists."""
+                                Please try again or contact support if the issue persists."""
             
             applicant_results_val.set(error_response)
             print(f"❌ Applicant Processing Error: {e}")
@@ -429,41 +435,6 @@ Please try again or contact support if the issue persists."""
     @render.text
     def listing_text():
         return listing_md_val.get()
-
-    # @reactive.effect
-    # @reactive.event(input.generate_listing)
-    # def do_generate_listing():
-    #     selected_id = input.property_select()
-    #     match = df_apartments[df_apartments["id"] == selected_id]
-    #     if match.empty:
-    #         listing_md_val.set("[❌ Selected property not found in database]")
-    #         return
-
-    #     photos = input.photo_upload() or []
-    #     static_dir = "app/static"
-    #     os.makedirs(static_dir, exist_ok=True)
-    #     saved_photos = []
-    #     for f in photos:
-    #         fname = os.path.basename(f["datapath"])
-    #         dest_path = os.path.join(static_dir, fname)
-    #         shutil.copyfile(f["datapath"], dest_path)
-    #         saved_photos.append({"datapath": dest_path})
-
-    #     try:
-    #         result = manager_delegate_tool(
-    #             user_input="generate_listing",
-    #             params={"property_id": selected_id, "photos": saved_photos},
-    #             query_gemini_func=query_gemini
-    #         )
-
-    #         # ✅ Replace this line:
-    #         # listing_md_val.set(result)
-
-    #         # ✅ With this:
-    #         listing_md_val.set(f"{result['message']}\n\n{result['listing_markdown']}")
-
-    #     except Exception as e:
-    #         listing_md_val.set(f"❌ Error: {str(e)}")
 
     @reactive.effect
     @reactive.event(input.generate_listing)
@@ -574,8 +545,21 @@ Please try again or contact support if the issue persists."""
             caption = f"{emoji} {delta:+.2f}%" if delta is not None else "↔ No change"
             formatted = f"${int(value):,}" if currency else f"{int(value):,}"
             return ui.div(
-                ui.value_box(label, formatted, theme="dark"),
-                ui.div(caption, class_="text-center", style=f"color:{color}; font-weight:bold; margin-top:-10px;"),
+                ui.div(
+                    ui.div(
+                        ui.h6(label, style="font-family: 'Georgia', serif; font-size: 0.875rem; color: #d4af94; margin-bottom: 0.5rem; font-weight: 400;"),
+                        ui.h2(formatted, style="font-family: 'Georgia', serif; font-size: 2rem; font-weight: 600; color: #f7f5f3; margin: 0;"),
+                        style="""
+                            background-color: #3c2415;
+                            color: #f7f5f3;
+                            border-radius: 0.5rem;
+                            padding: 1.5rem;
+                            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+                            text-align: center;
+                        """
+                    ),
+                    ui.div(caption, class_="text-center", style=f"color:{color}; font-weight:bold; margin-top:8px; font-family: 'Georgia', serif;"),
+                ),
                 class_="p-2"
             )
 
@@ -642,54 +626,126 @@ Please try again or contact support if the issue persists."""
     @render.plot
     def revenue_plot():
         import matplotlib.pyplot as plt
+        import seaborn as sns
+        
+        # Set seaborn style with tan background and Georgia font
+        plt.rcParams['font.family'] = 'Georgia'
+        sns.set_style("whitegrid", {
+            'axes.facecolor': '#f7f5f3',
+            'figure.facecolor': '#f7f5f3',
+            'grid.color': '#e5e7eb'
+        })
+        
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data", ha="center", va="center")
-            return
+            fig, ax = plt.subplots(figsize=(8, 4))
+            ax.text(0.5, 0.5, "No data", ha="center", va="center", 
+                   fontfamily='Georgia', color='#6b7280')
+            ax.set_facecolor('#f7f5f3')
+            return fig
 
         grouped = df.groupby(get_group_col(df))["rent_received"].sum()
         grouped.index = grouped.index.astype(str)
 
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.plot(grouped.index, grouped.values, marker="o", linewidth=2, color="#2563eb")
-        ax.set_ylabel("Revenue ($)", fontsize=11)
-        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
-        ax.grid(True, linestyle="--", alpha=0.3)
+        fig.patch.set_facecolor('#f7f5f3')
+        ax.set_facecolor('#f7f5f3')
+        
+        # Use seaborn lineplot with warm brown color
+        sns.lineplot(x=range(len(grouped.index)), y=grouped.values, 
+                    marker="o", linewidth=3, markersize=8, 
+                    color="#8b4513", ax=ax)
+        
+        ax.set_ylabel("Revenue ($)", fontsize=12, fontfamily='Georgia', color='#3c2415')
+        ax.set_xlabel("", fontsize=12, fontfamily='Georgia')
+        ax.set_xticks(range(len(grouped.index)))
+        ax.set_xticklabels(grouped.index, rotation=45, ha="right", 
+                          fontfamily='Georgia', color='#3c2415')
+        ax.tick_params(colors='#3c2415')
+        
+        # Customize grid and spines
+        ax.grid(True, linestyle="--", alpha=0.3, color='#d4af94')
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color('#d4af94')
+        ax.spines["bottom"].set_color('#d4af94')
+        
         fig.tight_layout()
+        return fig
 
     @output
     @render.plot
     def costs_plot():
         import matplotlib.pyplot as plt
+        import seaborn as sns
+        
+        # Set seaborn style with tan background and Georgia font
+        plt.rcParams['font.family'] = 'Georgia'
+        sns.set_style("whitegrid", {
+            'axes.facecolor': '#f7f5f3',
+            'figure.facecolor': '#f7f5f3',
+            'grid.color': '#e5e7eb'
+        })
+        
         df = filtered_df().copy()
         if df.empty:
-            plt.text(0.5, 0.5, "No data", ha="center", va="center")
-            return
+            fig, ax = plt.subplots(figsize=(8, 4))
+            ax.text(0.5, 0.5, "No data", ha="center", va="center",
+                   fontfamily='Georgia', color='#6b7280')
+            ax.set_facecolor('#f7f5f3')
+            return fig
 
         df["total_cost"] = df[["water", "maintenance"]].sum(axis=1)
         grouped = df.groupby(get_group_col(df))["total_cost"].sum()
         grouped.index = grouped.index.astype(str)
 
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.plot(grouped.index, grouped.values, marker="o", linewidth=2, color="#dc2626")
-        ax.set_ylabel("Costs ($)", fontsize=11)
-        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
-        ax.grid(True, linestyle="--", alpha=0.3)
+        fig.patch.set_facecolor('#f7f5f3')
+        ax.set_facecolor('#f7f5f3')
+        
+        # Use seaborn lineplot with darker brown/red color for costs
+        sns.lineplot(x=range(len(grouped.index)), y=grouped.values, 
+                    marker="o", linewidth=3, markersize=8, 
+                    color="#a0522d", ax=ax)
+        
+        ax.set_ylabel("Costs ($)", fontsize=12, fontfamily='Georgia', color='#3c2415')
+        ax.set_xlabel("", fontsize=12, fontfamily='Georgia')
+        ax.set_xticks(range(len(grouped.index)))
+        ax.set_xticklabels(grouped.index, rotation=45, ha="right",
+                          fontfamily='Georgia', color='#3c2415')
+        ax.tick_params(colors='#3c2415')
+        
+        # Customize grid and spines
+        ax.grid(True, linestyle="--", alpha=0.3, color='#d4af94')
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color('#d4af94')
+        ax.spines["bottom"].set_color('#d4af94')
+        
         fig.tight_layout()
-
+        return fig
 
     @output
     @render.plot
     def income_plot():
         import matplotlib.pyplot as plt
+        import seaborn as sns
+        
+        # Set seaborn style with tan background and Georgia font
+        plt.rcParams['font.family'] = 'Georgia'
+        sns.set_style("whitegrid", {
+            'axes.facecolor': '#f7f5f3',
+            'figure.facecolor': '#f7f5f3',
+            'grid.color': '#e5e7eb'
+        })
+        
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data", ha="center", va="center")
-            return
+            fig, ax = plt.subplots(figsize=(8, 4))
+            ax.text(0.5, 0.5, "No data", ha="center", va="center",
+                   fontfamily='Georgia', color='#6b7280')
+            ax.set_facecolor('#f7f5f3')
+            return fig
 
         grouped = df.groupby(get_group_col(df)).agg({
             "rent_received": "sum",
@@ -700,18 +756,44 @@ Please try again or contact support if the issue persists."""
         grouped.index = grouped.index.astype(str)
 
         fig, ax = plt.subplots(figsize=(8, 4))
-        ax.plot(grouped.index, grouped["net_income"], marker="o", linewidth=2, color="#16a34a")
-        ax.set_ylabel("Net Income ($)", fontsize=11)
-        plt.xticks(range(len(grouped.index)), grouped.index, rotation=45, ha="right")
-        ax.grid(True, linestyle="--", alpha=0.3)
+        fig.patch.set_facecolor('#f7f5f3')
+        ax.set_facecolor('#f7f5f3')
+        
+        # Use seaborn lineplot with green-brown color for income
+        sns.lineplot(x=range(len(grouped.index)), y=grouped["net_income"], 
+                    marker="o", linewidth=3, markersize=8, 
+                    color="#6b8e23", ax=ax)
+        
+        ax.set_ylabel("Net Income ($)", fontsize=12, fontfamily='Georgia', color='#3c2415')
+        ax.set_xlabel("", fontsize=12, fontfamily='Georgia')
+        ax.set_xticks(range(len(grouped.index)))
+        ax.set_xticklabels(grouped.index, rotation=45, ha="right",
+                          fontfamily='Georgia', color='#3c2415')
+        ax.tick_params(colors='#3c2415')
+        
+        # Customize grid and spines
+        ax.grid(True, linestyle="--", alpha=0.3, color='#d4af94')
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color('#d4af94')
+        ax.spines["bottom"].set_color('#d4af94')
+        
         fig.tight_layout()
+        return fig
 
     @output
     @render.plot
     def vacancy_plot():
         import matplotlib.pyplot as plt
+        import seaborn as sns
+        
+        # Set seaborn style with tan background and Georgia font
+        plt.rcParams['font.family'] = 'Georgia'
+        sns.set_style("whitegrid", {
+            'axes.facecolor': '#f7f5f3',
+            'figure.facecolor': '#f7f5f3',
+            'grid.color': '#e5e7eb'
+        })
 
         # Load full apartment list (used for total_apartments)
         apartments_df = pd.read_csv("project/app/database/apartments.csv")
@@ -721,8 +803,11 @@ Please try again or contact support if the issue persists."""
         # Load monthly data and group
         df = filtered_df()
         if df.empty:
-            plt.text(0.5, 0.5, "No data", ha="center", va="center")
-            return
+            fig, ax = plt.subplots(figsize=(8, 4))
+            ax.text(0.5, 0.5, "No data", ha="center", va="center",
+                   fontfamily='Georgia', color='#6b7280')
+            ax.set_facecolor('#f7f5f3')
+            return fig
 
         df["group"] = get_group_col(df)
         print("📅 Grouped periods:", df["group"].unique())
@@ -742,19 +827,42 @@ Please try again or contact support if the issue persists."""
 
         print("📊 Final grouped DataFrame:\n", grouped)
 
-        # Plot
-        x = grouped.index
+        # Convert to bar chart with seaborn
         fig, ax = plt.subplots(figsize=(8, 4))
-
-        ax.plot(x, grouped["total_apartments"], marker="o", label="Total", color="#6b7280", linewidth=2)
-        ax.plot(x, grouped["vacant_apartments"], marker="o", label="Vacant", color="#dc2626", linewidth=2)
-        ax.plot(x, grouped["occupied_apartments"], marker="o", label="Occupied", color="#16a34a", linewidth=2)
-
-        ax.set_ylabel("Units", fontsize=11)
-        plt.xticks(ticks=range(len(x)), labels=x, rotation=45, ha="right")
-        ax.legend(loc="best", frameon=False)
-        ax.grid(True, linestyle="--", alpha=0.3)
+        fig.patch.set_facecolor('#f7f5f3')
+        ax.set_facecolor('#f7f5f3')
+        
+        x_positions = range(len(grouped.index))
+        width = 0.35
+        
+        # Create grouped bar chart with muted green/red colors
+        bars1 = ax.bar([x - width/2 for x in x_positions], grouped["occupied_apartments"], 
+                      width, label="Occupied", color="#6b8e23", alpha=0.8)  # Olive green (matches net income)
+        bars2 = ax.bar([x + width/2 for x in x_positions], grouped["vacant_apartments"], 
+                      width, label="Vacant", color="#a0522d", alpha=0.8)   # Muted brown-red (matches costs)
+        
+        ax.set_ylabel("Units", fontsize=12, fontfamily='Georgia', color='#3c2415')
+        ax.set_xlabel("", fontsize=12, fontfamily='Georgia')
+        ax.set_xticks(x_positions)
+        ax.set_xticklabels(grouped.index, rotation=45, ha="right",
+                          fontfamily='Georgia', color='#3c2415')
+        ax.tick_params(colors='#3c2415')
+        
+        # Customize legend
+        legend = ax.legend(loc="best", frameon=False)
+        for text in legend.get_texts():
+            text.set_fontfamily('Georgia')
+            text.set_color('#3c2415')
+        
+        # Customize grid and spines
+        ax.grid(True, linestyle="--", alpha=0.3, color='#d4af94', axis='y')
         ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color('#d4af94')
+        ax.spines["bottom"].set_color('#d4af94')
+        
+        fig.tight_layout()
+        return fig
         ax.spines["right"].set_visible(False)
         fig.tight_layout()
 
@@ -765,43 +873,7 @@ Please try again or contact support if the issue persists."""
         session.update_input("filter_year", None)
         session.update_input("filter_month", None)
 
-    # === Image Describer 🖼️ ===
-    # image_description_val = reactive.Value("")
 
-    # @output
-    # @render.ui
-    # def image_description_md():
-    #     return ui.markdown(image_description_val.get()) if image_description_val.get() else ""
-
-    # @reactive.effect
-    # @reactive.event(input.describe_image)
-    # def do_describe_uploaded_image():
-    #     print("🟢 Image upload triggered")
-    #     uploaded = input.upload_image()
-    #     if not uploaded:
-    #         image_description_val.set("❌ Please upload an image.")
-    #         return
-
-    #     # ✅ These lines MUST be indented inside the function
-    #     static_dir = "app/static"
-    #     os.makedirs(static_dir, exist_ok=True)
-    #     uploaded_filename = os.path.basename(uploaded[0]["datapath"])
-    #     uploaded_path = os.path.join(static_dir, uploaded_filename)
-    #     shutil.copyfile(uploaded[0]["datapath"], uploaded_path)
-
-    #     try:
-    #         # Call Gemini tool
-    #         result = manager_delegate_tool(
-    #             user_input="describe_image",
-    #             params={"image_path": uploaded_path},
-    #             query_gemini_func=query_gemini
-    #         )
-    #         if result.get("status") == "success":
-    #             image_description_val.set(result["markdown"])
-    #         else:
-    #             image_description_val.set(f"❌ Error: {result.get('error')}")
-    #     except Exception as e:
-    #         image_description_val.set(f"❌ Error: {str(e)}")
     from shiny import reactive, render, ui
 
     # === Image Describer 🖼️ ===
@@ -841,6 +913,7 @@ Please try again or contact support if the issue persists."""
 
     contract_message = reactive.Value("")
     contract_pdf_path = reactive.Value("")
+    contract_pdf_bytes = reactive.Value("")
     contract_markdown_val = reactive.Value("")
 
     @output
@@ -876,8 +949,8 @@ Please try again or contact support if the issue persists."""
             )
 
             if result.get("status") == "success":
-                contract_message.set(result["message"])  # This is the markdown content
-                contract_pdf_path.set(result["pdf_path"])
+                contract_message.set(result["message"])
+                contract_pdf_bytes.set(result["pdf_bytes"])
             else:
                 contract_message.set(f"❌ {result.get('error', 'Unknown error')}")
         except Exception as e:
@@ -888,7 +961,10 @@ Please try again or contact support if the issue persists."""
     @output
     @render.download
     def download_contract():
-        path = contract_pdf_path.get()
-        if not path or not os.path.exists(path):
+        pdf_bytes = contract_pdf_bytes.get()
+        if not pdf_bytes:
             raise FileNotFoundError("Contract PDF not found.")
-        return path
+        return pdf_bytes
+
+    email_draft_val = reactive.Value("")
+

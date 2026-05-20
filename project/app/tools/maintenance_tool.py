@@ -93,7 +93,7 @@ def handle_maintenance_conversation(user_input, params, query_gemini_func):
         "urgency": "Please specify the urgency level: LOW (can wait a few days), MEDIUM (needs attention within 24-48 hours), or HIGH (urgent, needs immediate attention).",
         "scheduled_time": "When would you prefer the maintenance to be done? (e.g., 'tomorrow morning', 'Wednesday afternoon', 'next Tuesday at 2pm', 'any weekday')",
         "access_info": "How can the maintenance person access the unit? (e.g., 'tenant will be home', 'key in lockbox', 'maintenance key', 'call tenant first')",
-        "person_id": f"Which maintenance staff member should handle this? Please choose by ID:\n{staff_options}"
+        "person_id": f"Which maintenance staff member should handle this? Please choose by name/ID:\n{staff_options}"
     }
 
     prompt = f"""
@@ -159,20 +159,31 @@ Extract any information you can find, then ask for what's still missing.
                             else:
                                 params[key] = value
                         elif key == "person_id":
-                            # Validate person_id or auto-assign based on issue
+                            # Accept both ID and name
                             if value in STAFF_CHOICES:
                                 params[key] = value
                             else:
-                                # Try to match by specialty based on issue
-                                issue = params.get("issue", "").lower()
-                                if any(word in issue for word in ["plumb", "pipe", "leak", "drain", "toilet", "sink", "water"]):
-                                    params[key] = "PL1"  # Default plumber
-                                elif any(word in issue for word in ["electric", "outlet", "wire", "light", "power", "switch"]):
-                                    params[key] = "EL1"  # Default electrician  
-                                elif any(word in issue for word in ["hvac", "heat", "air", "ac", "furnace", "cooling", "heating"]):
-                                    params[key] = "HV1"  # Default HVAC
+                                # Try to match by name (case-insensitive, allow partial match)
+                                matched_id = None
+                                value_lower = value.strip().lower()
+                                for staff_id, label in STAFF_CHOICES.items():
+                                    name_part = label.split("—")[0].strip().lower()
+                                    if value_lower in name_part or value_lower in label.lower():
+                                        matched_id = staff_id
+                                        break
+                                if matched_id:
+                                    params[key] = matched_id
                                 else:
-                                    params[key] = "HD1"  # Default handyman
+                                    # Fallback to auto-assign based on issue
+                                    issue = params.get("issue", "").lower()
+                                    if any(word in issue for word in ["plumb", "pipe", "leak", "drain", "toilet", "sink", "water"]):
+                                        params[key] = "PL1"  # Default plumber
+                                    elif any(word in issue for word in ["electric", "outlet", "wire", "light", "power", "switch"]):
+                                        params[key] = "EL1"  # Default electrician  
+                                    elif any(word in issue for word in ["hvac", "heat", "air", "ac", "furnace", "cooling", "heating"]):
+                                        params[key] = "HV1"  # Default HVAC
+                                    else:
+                                        params[key] = "HD1"  # Default handyman
                         else:
                             params[key] = value
             
@@ -206,100 +217,39 @@ Extract any information you can find, then ask for what's still missing.
             "params": params
         }
 
-
-def draft_maintenance_email(params, query_gemini_func, output_dir="email_drafts"):
-    """
-    Draft the actual maintenance email once all information is collected.
+def draft_maintenance_email(params, query_gemini_func):
+    # Get staff info - handle both ID and name inputs
+    staff_input = params.get('person_id', '')
+    staff_name = staff_input
     
-    params must include:
-      - ticket_id, unit, issue, urgency, scheduled_time, access_info, person_id
-
-    Returns:
-      {
-        status: "awaiting_approval" | "error",
-        draft_path: "...md",
-        email_subject: "...",
-        email_body: "..."
-      }
-    """
-    # Validate all required fields are present
-    required_fields = ["ticket_id", "unit", "issue", "urgency", "scheduled_time", "access_info", "person_id"]
-    missing = [f for f in required_fields if not params.get(f)]
-    if missing:
-        return {
-            "status": "error",
-            "message": f"Missing required fields: {', '.join(missing)}"
-        }
-
-    pid = params["person_id"]
-    if pid not in _staff_by_id:
-        return {
-            "status": "error", 
-            "message": "Invalid maintenance staff member selected"
-        }
-
-    staff = _staff_by_id[pid]
+    # If input is an ID, look up the name
+    if staff_input in _staff_by_id:
+        staff_name = _staff_by_id[staff_input].get('name', staff_input)
+    # If input is a name, try to find matching staff member
+    else:
+        for staff_id, staff_info in _staff_by_id.items():
+            if staff_input.lower() in staff_info.get('name', '').lower():
+                staff_name = staff_info.get('name', staff_input)
+                break
     
-    # Create the email content
-    prompt = f"""
-Create a professional maintenance request email with the following information:
-
-Ticket ID: {params['ticket_id']}
-Unit: {params['unit']}
-Issue: {params['issue']}
-Urgency: {params['urgency']}
-Preferred Time: {params['scheduled_time']}
-Access Information: {params['access_info']}
-Staff Member: {staff['name']} ({staff['specialty']})
-
-Format the email with:
-Subject: Maintenance Request - [Unit]
-
-Body should include:
-- Professional greeting to {staff['name']}
-- All the request details in a clear format
-- Request for availability confirmation
-- Professional closing
-
-Make it concise and professional.
-"""
-
-    try:
-        email_content = query_gemini_func([{"role": "user", "content": prompt}], max_tokens=400)
-        
-        # Parse subject and body
-        lines = email_content.strip().split('\n')
-        subject_line = next((line for line in lines if line.startswith('Subject:')), None)
-        
-        if subject_line:
-            subject = subject_line.replace('Subject:', '').strip()
-            body_start = lines.index(subject_line) + 1
-            body = '\n'.join(lines[body_start:]).strip()
-        else:
-            subject = f"Maintenance Request - {params['unit']}"
-            body = email_content.strip()
-
-        # Save the draft
-        os.makedirs(output_dir, exist_ok=True)
-        draft_fn = f"{params['ticket_id']}_{pid}.md"
-        draft_path = os.path.join(output_dir, draft_fn)
-        
-        with open(draft_path, "w") as f:
-            f.write(f"Subject: {subject}\n\n{body}")
-
-        return {
-            "status": "awaiting_approval",
-            "message": "Email draft created! Please review before sending.",
-            "draft_path": draft_path,
-            "email_subject": subject,
-            "email_body": body
-        }
-        
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": f"Error creating email draft: {str(e)}"
-        }
+    prompt = f"""Please draft a professional maintenance request email with the following details:
+    - Issue: {params.get('issue', 'General')}
+    - Location: {params.get('location', 'Not specified')}
+    - Priority: {params.get('priority', 'Normal')}
+    - Assigned to: {staff_name}
+    - Access Info: {params.get('access_info', 'Not specified')}
+    - Additional notes: {params.get('notes', 'None')}
+    
+    Format the email with a clear subject line and professional body. Include all relevant details in a structured format."""
+    
+    response = query_gemini_func(prompt)
+    
+    # Split response into subject and body
+    parts = response.split('\n', 1)
+    subject = parts[0].strip()
+    body = parts[1].strip() if len(parts) > 1 else response.strip()
+    
+    return {"subject": subject, "body": body}
 
 
 # ——————————————————————————————
@@ -324,7 +274,7 @@ def apply_email_feedback(draft_path, revised_text):
 
 def send_email(draft_path, sent_dir="sent_emails"):
     """
-    “Send” the email by moving it into a sent/ folder.
+    "Send" the email by moving it into a sent/ folder.
     (Or hook up your SMTP client here.)
     """
     if not os.path.exists(draft_path):

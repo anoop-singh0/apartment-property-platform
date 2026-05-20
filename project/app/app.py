@@ -1,10 +1,13 @@
 from shiny import App, ui, render, reactive
+import sys
+import os
 from server_logic import build_server
 from views.landing import landing_page
 from views.tenant_chat import tenant_chat
 from views.manager_dashboard import manager_dashboard
 import os
 import pandas as pd
+import time
 
 current_page = reactive.Value("landing")
 
