@@ -29,8 +29,8 @@ test:  ## Run pytest
 	uv run pytest
 
 # ── App processes ────────────────────────────────────────────────────────
-api:  ## Run the FastAPI backend with hot-reload
-	uv run uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
+api:  ## Run the FastAPI backend with hot-reload (port 8001 — Docker uses 8000)
+	uv run uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8001
 
 web:  ## Run the Next.js dev server
 	cd apps/web && npm run dev

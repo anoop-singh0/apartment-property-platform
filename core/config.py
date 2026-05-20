@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development")
     log_level: str = Field(default="INFO")
     api_host: str = Field(default="0.0.0.0")  # noqa: S104 — intentional for dev/container access
-    api_port: int = Field(default=8000)
+    api_port: int = Field(default=8001)  # 8000 is commonly claimed by Docker on macOS
     cors_allowed_origins: str = Field(default="http://localhost:3000")
 
     # ── Database ─────────────────────────────────────────────────────────
